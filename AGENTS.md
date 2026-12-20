@@ -15,7 +15,8 @@ Expo-based React Native monorepo for managing DWM1001/PANS networks and displayi
 - Data flow: `PANS BLE discovery/configuration → PANS location notifications → DWM1001 internal UWB position/ranges → PansPositionStreamService → map/logging UI`.
 
 ## UI System
-- **gluestack-ui v5** is the active UI system for shared app components. Some local agent skills may still reference gluestack-ui v4; they can be useful for general patterns, but always verify setup, APIs, styling-engine guidance, and generated component conventions against the official v5 documentation before making gluestack changes.
+- Use the `gluestack-ui-v5` skills in `.agents/skills/` for component, styling and validation guidance. Both Expo apps use UniWind. Follow the existing components and semantic tokens in `packages/ui` and verify APIs against the installed v5 packages and official documentation.
+- The monorepo is already initialized. Run component generation from the root with the existing `gluestack-ui.config.json`. Keep generated components in `packages/ui/components` and check package exports and both apps before shipping.
 - For future visualization work, prefer **React Native Skia** for complex custom 2D graphics and **Victory Native** for charts. If either dependency is added for shared mobile/testbed use, install it in `packages/mobile` per the shared mobile dependency policy and verify Expo compatibility.
 
 ## Dependency Management
@@ -109,6 +110,9 @@ This project follows a disciplined git workflow. The rules below are mandatory.
 - When creating a commit, load the `conventional-commit` skill to produce properly structured commit messages.
 - When creating a pull request, load the `create-pr` skill to follow the project's PR conventions.
 
-## Git Notes
-- `.opencode/opencode.json` is set to `--skip-worktree` (local changes are ignored by git; the committed version is preserved). Do not try to commit changes to this file. If you need to modify it intentionally, run `git update-index --no-skip-worktree .opencode/opencode.json`, make your change, commit it, then re-apply `--skip-worktree`.
-- Files under `.opencode/agents/` are also marked `--skip-worktree` so that per-developer agent customizations (model, variant, permissions) stay local and never accidentally get committed.
+## Agent configuration
+
+- Keep shared development rules in this file and reusable workflows in `.agents/skills/`.
+- Codex loads `.codex/config.toml` in a trusted checkout. Start Codex with Node and `npx` on PATH. To authorize Expo, run `codex mcp login expo` from the repository root. Configure Context7 in your user settings.
+- Keep credentials, absolute machine paths and personal model preferences out of shared configuration.
+- Use the read-only `explore` agent for independent investigations when useful. Provide a focused question, relevant paths and the evidence needed. Verify changes with the appropriate root scripts and report untested platforms.

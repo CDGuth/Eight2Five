@@ -68,6 +68,12 @@ coverage/clover.xml
 # local vendor reference docs (do not commit)
 docs/local-only
 
-# OpenCode
-.opencode/index
-.opencode/opencode.json.openchamber.backup
+# Legacy OpenCode files
+/.opencode/
+
+# Share only the Codex project settings and agent definitions.
+/.codex/*
+!/.codex/config.toml
+!/.codex/agents/
+/.codex/agents/*
+!/.codex/agents/*.toml
