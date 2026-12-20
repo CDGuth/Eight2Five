@@ -1,0 +1,10 @@
+[mcp_servers.expo]
+url = "https://mcp.expo.dev/mcp"
+startup_timeout_sec = 180
+tool_timeout_sec = 180
+
+[mcp_servers.mobile-mcp]
+command = "npx"
+args = ["-y", "@mobilenext/mobile-mcp@1.0.23"]
+startup_timeout_sec = 180
+tool_timeout_sec = 180

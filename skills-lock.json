@@ -139,11 +139,11 @@
       "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
       "computedHash": "3e7b8cf28456abda4d7dc8cf95f0443f9ebb148dd00118361083a286d0916f90"
     },
-    "gluestack-ui-v4": {
+    "gluestack-ui-v5": {
       "source": "gluestack/agent-skills",
       "sourceType": "github",
-      "skillPath": "skills/gluestack-ui-v4/SKILL.md",
-      "computedHash": "5f00d8934fef415e31bbae36b1cb8bfe59452eeff0e48dea27172d620a00c612"
+      "skillPath": ".agents/skills/gluestack-ui-v5/SKILL.md",
+      "computedHash": "2d7e2ed985d31d2d058d62d3e14c56e3e159c4417d12afc0b22f0ce9702fa0a1"
     },
     "native-data-fetching": {
       "source": "expo/skills",

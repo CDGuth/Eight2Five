@@ -1,11 +1,11 @@
 ---
-name: gluestack-ui-v4:creating-components
-description: Step-by-step guide for creating components with gluestack-ui v4 - covers planning, structure, styling, TypeScript, and common component patterns.
+name: gluestack-ui-v5:creating-components
+description: Step-by-step guide for creating components with gluestack-ui v5 (Tailwind v4 CSS-first) - covers planning, structure, styling, TypeScript, and common component patterns.
 ---
 
-# Gluestack UI v4 - Creating Components
+# Gluestack UI v5 — Creating Components
 
-This sub-skill provides practical guidance for creating new components using gluestack-ui v4, from planning to implementation.
+This sub-skill provides practical guidance for creating new components using gluestack-ui v5 (Tailwind v4 CSS-first), from planning to implementation.
 
 ## Component Creation Workflow
 
@@ -17,7 +17,7 @@ Before writing code, answer these questions:
    - Form input, data display, navigation, layout, etc.
 
 2. **Which Gluestack components do I need?**
-   - Check official docs: `https://v4.gluestack.io/ui/docs/components/${componentName}/`
+   - Check official docs: `https://gluestack.io/ui/docs/components/${componentName}/`
    - Use Gluestack wrappers, not React Native primitives
 
 3. **Does it need compound components?**
@@ -41,7 +41,7 @@ Before writing code, answer these questions:
 
 ```bash
 # Visit official docs for the component
-https://v4.gluestack.io/ui/docs/components/${componentName}/
+https://gluestack.io/ui/docs/components/${componentName}/
 ```
 
 Check for:
@@ -276,7 +276,7 @@ import { FormControl, FormControlLabel, FormControlLabelText } from '@/component
 import { FormControlError, FormControlErrorIcon, FormControlErrorText } from '@/components/ui/form-control';
 import { FormControlHelper, FormControlHelperText } from '@/components/ui/form-control';
 import { Input, InputField, InputSlot, InputIcon } from '@/components/ui/input';
-import { CircleAlert, Mail } from 'lucide-react-native';
+import { MailIcon, AlertCircleIcon } from '@/components/ui/icon';
 
 interface EmailInputProps {
   readonly label?: string;
@@ -308,7 +308,7 @@ export const EmailInput = ({
       <Input>
         <InputSlot>
           <InputIcon
-            as={Mail}
+            as={MailIcon}
             className={isFocused ? 'text-primary' : 'text-muted-foreground'}
           />
         </InputSlot>
@@ -325,7 +325,7 @@ export const EmailInput = ({
 
       {error && (
         <FormControlError>
-          <FormControlErrorIcon as={CircleAlert} />
+          <FormControlErrorIcon as={AlertCircleIcon} />
           <FormControlErrorText>{error}</FormControlErrorText>
         </FormControlError>
       )}
@@ -356,8 +356,8 @@ import React, { useState } from 'react';
 import { Box } from '@/components/ui/box';
 import { Text } from '@/components/ui/text';
 import { Pressable } from '@/components/ui/pressable';
+import { ChevronDownIcon, ChevronUpIcon } from '@/components/ui/icon';
 import { Icon } from '@/components/ui/icon';
-import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { VStack } from '@/components/ui/vstack';
 import { HStack } from '@/components/ui/hstack';
 
@@ -387,7 +387,7 @@ export const Accordion = ({
             {title}
           </Text>
           <Icon
-            as={isExpanded ? ChevronUp : ChevronDown}
+            as={isExpanded ? ChevronUpIcon : ChevronDownIcon}
             size="md"
             className="text-muted-foreground"
           />
@@ -418,7 +418,7 @@ Use for components that fetch data or perform async operations.
 ```tsx
 import React from 'react';
 import { Button, ButtonText, ButtonSpinner, ButtonIcon } from '@/components/ui/button';
-import { Check } from 'lucide-react-native';
+import { CheckIcon } from '@/components/ui/icon';
 
 interface SubmitButtonProps {
   readonly isLoading?: boolean;
@@ -442,7 +442,7 @@ export const SubmitButton = ({
       className={className}
     >
       {isLoading && <ButtonSpinner />}
-      {isSuccess && <ButtonIcon as={Check} />}
+      {isSuccess && <ButtonIcon as={CheckIcon} />}
       <ButtonText>
         {isLoading ? 'Submitting...' : isSuccess ? 'Success!' : 'Submit'}
       </ButtonText>
@@ -572,8 +572,8 @@ export const StatusBadge = ({ status, className }: StatusBadgeProps) => {
 ```tsx
 import React from 'react';
 import { Input, InputField, InputSlot, InputIcon } from '@/components/ui/input';
+import { SearchIcon, XIcon } from '@/components/ui/icon';
 import { Pressable } from '@/components/ui/pressable';
-import { Search, X } from 'lucide-react-native';
 
 interface SearchInputProps {
   readonly value: string;
@@ -598,7 +598,7 @@ export const SearchInput = ({
   return (
     <Input className={className}>
       <InputSlot>
-        <InputIcon as={Search} className="text-muted-foreground" />
+        <InputIcon as={SearchIcon} className="text-muted-foreground" />
       </InputSlot>
       <InputField
         placeholder={placeholder}
@@ -608,7 +608,7 @@ export const SearchInput = ({
       />
       {value.length > 0 && (
         <InputSlot onPress={handleClear}>
-          <InputIcon as={X} className="text-muted-foreground" />
+          <InputIcon as={XIcon} className="text-muted-foreground" />
         </InputSlot>
       )}
     </Input>
@@ -626,7 +626,7 @@ import { VStack } from '@/components/ui/vstack';
 import { Box } from '@/components/ui/box';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRightIcon } from '@/components/ui/icon';
 
 interface ListItemProps {
   readonly title: string;
@@ -665,7 +665,7 @@ export const ListItem = ({
           </VStack>
           {showChevron && (
             <Icon
-              as={ChevronRight}
+              as={ChevronRightIcon}
               size="md"
               className="text-muted-foreground"
             />
@@ -847,14 +847,14 @@ export const Component = () => (
 ```tsx
 // ❌ INCORRECT: InputIcon not wrapped
 <Input>
-  <InputIcon as={Mail} />
+  <InputIcon as={MailIcon} />
   <InputField />
 </Input>
 
 // ✅ CORRECT
 <Input>
   <InputSlot>
-    <InputIcon as={Mail} />
+    <InputIcon as={MailIcon} />
   </InputSlot>
   <InputField />
 </Input>
@@ -872,6 +872,6 @@ export const Component = () => (
 
 ## Reference
 
-- **Component Documentation**: `https://v4.gluestack.io/ui/docs/components/${componentName}/`
-- **Complete Docs**: https://v4.gluestack.io/ui/docs
+- **Component Documentation**: `https://gluestack.io/ui/docs/components/${componentName}/`
+- **Complete Docs**: https://gluestack.io/ui/docs
 - **tva Documentation**: https://www.tailwind-variants.org/

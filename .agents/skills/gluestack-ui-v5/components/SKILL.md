@@ -1,11 +1,11 @@
 ---
-name: gluestack-ui-v4:components
-description: Component usage patterns for gluestack-ui v4 - covers component selection, props vs className, compound patterns, icons, and provider setup.
+name: gluestack-ui-v5:components
+description: Component usage patterns for gluestack-ui v5 - covers component selection, props vs className, compound patterns, icons, and provider setup (NativeWind v5 + UniWind).
 ---
 
-# Gluestack UI v4 - Component Patterns
+# Gluestack UI v5 — Component Patterns
 
-This sub-skill focuses on component usage, compound component patterns, icon handling, and provider setup for gluestack-ui v4.
+This sub-skill focuses on component usage, compound component patterns, icon handling, and provider setup for gluestack-ui v5 (NativeWind v5 / UniWind).
 
 ## Rule 1: Gluestack Components Over React Native Primitives
 
@@ -209,7 +209,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 // ✅ CORRECT: Left icon wrapped in InputSlot
 <Input>
   <InputSlot>
-    <InputIcon as={Mail} className="text-muted-foreground" />
+    <InputIcon as={MailIcon} className="text-muted-foreground" />
   </InputSlot>
   <InputField placeholder="Enter email" />
 </Input>
@@ -218,18 +218,18 @@ Use Gluestack's composable compound component pattern for complex components. Th
 <Input>
   <InputField placeholder="Enter password" secureTextEntry={!showPassword} />
   <InputSlot onPress={() => setShowPassword(!showPassword)}>
-    <InputIcon as={showPassword ? EyeOff : Eye} className="text-muted-foreground" />
+    <InputIcon as={showPassword ? EyeOffIcon : EyeIcon} className="text-muted-foreground" />
   </InputSlot>
 </Input>
 
 // ✅ CORRECT: Both left and right icons wrapped in InputSlot
 <Input>
   <InputSlot>
-    <InputIcon as={Search} className="text-muted-foreground" />
+    <InputIcon as={SearchIcon} className="text-muted-foreground" />
   </InputSlot>
   <InputField placeholder="Search..." />
   <InputSlot onPress={handleClear}>
-    <InputIcon as={X} className="text-muted-foreground" />
+    <InputIcon as={XIcon} className="text-muted-foreground" />
   </InputSlot>
 </Input>
 ```
@@ -239,12 +239,12 @@ Use Gluestack's composable compound component pattern for complex components. Th
 ```tsx
 // ❌ INCORRECT: InputIcon used directly without InputSlot
 <Input>
-  <InputIcon as={Mail} />  {/* ❌ Missing InputSlot wrapper */}
+  <InputIcon as={MailIcon} />  {/* ❌ Missing InputSlot wrapper */}
   <InputField placeholder="Enter email" />
 </Input>
 
 // ❌ INCORRECT: InputIcon outside Input structure
-<InputIcon as={Mail} />  {/* ❌ Must be inside Input > InputSlot */}
+<InputIcon as={MailIcon} />  {/* ❌ Must be inside Input > InputSlot */}
 <Input>
   <InputField placeholder="Enter email" />
 </Input>
@@ -258,7 +258,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 // ✅ CORRECT: Button with text and icon
 <Button variant="default" size="md">
   <ButtonText>Click Me</ButtonText>
-  <ButtonIcon as={ChevronRight} />
+  <ButtonIcon as={ChevronRightIcon} />
 </Button>
 
 // ✅ CORRECT: Button with only text
@@ -268,7 +268,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 
 // ✅ CORRECT: Button with only icon
 <Button size="icon">
-  <ButtonIcon as={Search} />
+  <ButtonIcon as={SearchIcon} />
 </Button>
 
 // ✅ CORRECT: Button with loading state
@@ -298,7 +298,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 // ❌ INCORRECT: Icon not wrapped in ButtonIcon
 <Button>
   <ButtonText>Next</ButtonText>
-  {/* ❌ Do not render ChevronRight directly; use ButtonIcon */}
+  <ChevronRightIcon />  {/* ❌ Must use ButtonIcon */}
 </Button>
 ```
 
@@ -314,7 +314,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
   </FormControlLabel>
   <Input>
     <InputSlot>
-      <InputIcon as={Mail} />
+      <InputIcon as={MailIcon} />
     </InputSlot>
     <InputField
       placeholder="Enter email"
@@ -324,7 +324,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
   </Input>
   {errors.email && (
     <FormControlError>
-      <FormControlErrorIcon as={CircleAlert} />
+      <FormControlErrorIcon as={AlertCircleIcon} />
       <FormControlErrorText>{errors.email}</FormControlErrorText>
     </FormControlError>
   )}
@@ -399,7 +399,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
   onChange={(isChecked) => setAccepted(isChecked)}
 >
   <CheckboxIndicator>
-    <CheckboxIcon as={Check} />
+    <CheckboxIcon as={CheckIcon} />
   </CheckboxIndicator>
   <CheckboxLabel>I accept the terms and conditions</CheckboxLabel>
 </Checkbox>
@@ -415,7 +415,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 
 // ❌ INCORRECT: Icon not wrapped properly
 <Checkbox>
-  {/* ❌ Do not render Check directly; use CheckboxIndicator > CheckboxIcon */}
+  <CheckIcon />  {/* ❌ Must use CheckboxIndicator > CheckboxIcon */}
   <CheckboxLabel>Accept</CheckboxLabel>
 </Checkbox>
 ```
@@ -429,7 +429,7 @@ Use Gluestack's composable compound component pattern for complex components. Th
 <Select>
   <SelectTrigger>
     <SelectInput placeholder="Select option" />
-    <SelectIcon as={ChevronDown} />
+    <SelectIcon as={ChevronDownIcon} />
   </SelectTrigger>
   <SelectPortal>
     <SelectBackdrop />
@@ -467,14 +467,14 @@ Use Gluestack's composable compound component pattern for complex components. Th
 2. **InputIcon requires InputSlot** - This is mandatory, not optional
 3. **Text content requires text sub-components** - ButtonText, AlertText, etc.
 4. **Icons require icon sub-components** - ButtonIcon, InputIcon (inside InputSlot), etc.
-5. **Check official docs** - Component structures may vary; always verify at `https://v4.gluestack.io/ui/docs/components/${componentName}/`
+5. **Check official docs** - Component structures may vary; always verify at `https://gluestack.io/ui/docs/components/${componentName}/`
 
 ### Common Mistakes to Avoid
 
 ```tsx
 // ❌ MISTAKE: InputIcon without InputSlot
 <Input>
-  <InputIcon as={Mail} />
+  <InputIcon as={MailIcon} />
   <InputField />
 </Input>
 
@@ -497,11 +497,11 @@ Use Gluestack's composable compound component pattern for complex components. Th
 
 Gluestack-ui uses a copy-paste approach. Components are copied into your codebase, not installed as npm packages.
 
-**IMPORTANT**: Before copying or using any component, verify the latest usage patterns, sub-components, and API at `https://v4.gluestack.io/ui/docs/components/${componentName}/`
+**IMPORTANT**: Before copying or using any component, verify the latest usage patterns, sub-components, and API at `https://gluestack.io/ui/docs/components/${componentName}/`
 
 ### Correct Pattern
 
-1. **Check official v4 docs** - Visit `https://v4.gluestack.io/ui/docs/components/${componentName}/` to verify latest API and patterns
+1. **Check official v5 docs** - Visit `https://gluestack.io/ui/docs/components/${componentName}/` to verify latest API and patterns
 2. Copy component files from gluestack-ui into your `components/ui/` directory
 3. Import from your local components directory
 4. Customize as needed
@@ -537,36 +537,47 @@ export default function App() {
 }
 ```
 
+### Theme Switching in v5
+
+v5 supports two styling engines with different theme-switching APIs:
+
+- **NativeWind v5**: Uses `Appearance.setColorScheme()` (same as v4). Theme tokens in `global.css` use `@media (prefers-color-scheme: dark)` + `.dark`/`.light` class selectors for web.
+- **UniWind**: Uses `Uniwind.setTheme('light' | 'dark' | 'system')`. Theme tokens use `:where(.dark, .dark *)` / `:where(.light, .light *)` selectors.
+
+After re-adding `GluestackUIProvider` via `npx gluestack-ui@alpha add gluestack-ui-provider`, the provider handles theme switching automatically for your chosen engine.
+
 ## Rule 11: Icon Usage
 
-Render Lucide components through `@/components/ui/icon` or a component-specific icon wrapper following this priority:
+Use icons from `@/components/ui/icon` following this priority:
 
-1. **Lucide Icons (Recommended)** - Pass Lucide components to `Icon` or the relevant wrapper's `as` prop
-2. **Custom icons with createIcon** - If Lucide does not provide the icon, create it with the local `createIcon` function
+1. **Pre-built icons** - Use icons already exported from `components/ui/icon/index.tsx` (e.g., `ChevronRightIcon`, `SearchIcon`, `CheckIcon`)
+2. **Lucide Icons (Recommended)** - If the icon is not available in `components/ui/icon/index.tsx`, use Lucide Icons if available
+3. **Custom icons with createIcon** - If neither is available, create custom icons using the `createIcon` function
 
 ### Icon Resolution Hierarchy
 
-1. Use a Lucide icon through `Icon`, `ButtonIcon`, `InputIcon`, or another component-specific wrapper
-2. Create a custom icon using the local `createIcon` function only when Lucide does not provide it
+1. Check if icon exists in `@/components/ui/icon` (e.g., `ChevronRightIcon`, `SearchIcon`)
+2. Use Lucide Icons if available (recommended for missing icons)
+3. Create custom icon using `createIcon` function
 
-### Using Lucide Icons
+### Using Pre-built Icons
 
 ```tsx
+import { ChevronRightIcon, SearchIcon } from '@/components/ui/icon';
 import { Icon } from '@/components/ui/icon';
 import { Button, ButtonIcon } from '@/components/ui/button';
-import { ChevronRight, Search } from 'lucide-react-native';
 
 <Button>
   <ButtonText>Next</ButtonText>
-  <ButtonIcon as={ChevronRight} />
+  <ButtonIcon as={ChevronRightIcon} />
 </Button>
 
-<Icon as={Search} size="md" className="text-foreground" />
+<Icon as={SearchIcon} size="md" className="text-foreground" />
 ```
 
 ### Using Lucide Icons (Recommended)
 
-Use Lucide Icons through the local Gluestack `Icon` primitive:
+When an icon is not available in `components/ui/icon/index.tsx`, use Lucide Icons:
 
 ```tsx
 import { Icon } from "@/components/ui/icon";
@@ -577,7 +588,7 @@ import { Heart } from "lucide-react-native";
 
 ### Creating Custom Icons with createIcon
 
-If an icon is not available in Lucide Icons, create a custom icon using the local `createIcon` function:
+If an icon is not available in `components/ui/icon/index.tsx` and not available in Lucide Icons, create a custom icon using the `createIcon` function:
 
 ```tsx
 import { Icon, createIcon } from "@/components/ui/icon";
@@ -607,16 +618,16 @@ function App() {
 ### Correct Pattern
 
 ```tsx
-// Using a Lucide icon with a component-specific wrapper
+// Using pre-built icon
+import { ChevronRightIcon } from "@/components/ui/icon";
 import { Button, ButtonIcon } from "@/components/ui/button";
-import { ChevronRight } from "lucide-react-native";
 
 <Button>
   <ButtonText>Continue</ButtonText>
-  <ButtonIcon as={ChevronRight} />
+  <ButtonIcon as={ChevronRightIcon} />
 </Button>;
 
-// Using a Lucide icon with the generic Icon primitive
+// Using Lucide icon (when not in components/ui/icon)
 import { Icon } from "@/components/ui/icon";
 import { Heart } from "lucide-react-native";
 
@@ -644,9 +655,8 @@ const CustomIcon = createIcon({
 ### Incorrect Pattern
 
 ```tsx
-// ❌ Don't render a Lucide component directly; pass it to a Gluestack wrapper
-import { Heart } from "lucide-react-native";
-// Use <Icon as={Heart} /> instead of rendering Heart as a direct child.
+// ❌ Don't import icons from external packages directly
+import { Heart } from "@some-icon-package";
 
 // ❌ Don't use raw SVG components without createIcon
 import Svg, { Path } from "react-native-svg";
@@ -715,7 +725,7 @@ import Svg, { Path } from "react-native-svg";
   </FormControlLabel>
   <Input>
     <InputSlot>
-      <InputIcon as={Mail} className="text-muted-foreground" />
+      <InputIcon as={MailIcon} className="text-muted-foreground" />
     </InputSlot>
     <InputField
       placeholder="Enter email"
@@ -725,7 +735,7 @@ import Svg, { Path } from "react-native-svg";
   </Input>
   {hasError && (
     <FormControlError>
-      <FormControlErrorIcon as={CircleAlert} />
+      <FormControlErrorIcon as={AlertCircleIcon} />
       <FormControlErrorText>Invalid email</FormControlErrorText>
     </FormControlError>
   )}
@@ -734,7 +744,7 @@ import Svg, { Path } from "react-native-svg";
 // Password input with show/hide toggle
 <Input>
   <InputSlot>
-    <InputIcon as={Lock} className="text-muted-foreground" />
+    <InputIcon as={LockIcon} className="text-muted-foreground" />
   </InputSlot>
   <InputField
     placeholder="Enter password"
@@ -744,7 +754,7 @@ import Svg, { Path } from "react-native-svg";
   />
   <InputSlot onPress={() => setShowPassword(!showPassword)}>
     <InputIcon
-      as={showPassword ? EyeOff : Eye}
+      as={showPassword ? EyeOffIcon : EyeIcon}
       className="text-muted-foreground"
     />
   </InputSlot>
@@ -753,4 +763,4 @@ import Svg, { Path } from "react-native-svg";
 
 ## Reference
 
-**Always verify component usage at:** `https://v4.gluestack.io/ui/docs/components/${componentName}/`
+**Always verify component usage at:** `https://gluestack.io/ui/docs/components/${componentName}/`
