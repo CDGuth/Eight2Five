@@ -299,7 +299,10 @@ export const UnitsCoordinateSettingsSection = React.memo(
     | "setGrid"
   >) {
     const theme = useEight2FiveTheme();
-    const gridIntervalChoices = getGridIntervalChoices(mapUnits);
+    const gridIntervalChoices = getGridIntervalChoices(
+      mapUnits,
+      grid.fixedIntervalMeters,
+    );
     return (
       <>
         <SettingsSection title="Units and coordinate system">
@@ -834,11 +837,13 @@ function KeyValue({ label, value }: { label: string; value: string }) {
   );
 }
 
-function getGridIntervalChoices(units: MapUnits) {
+export function getGridIntervalChoices(units: MapUnits, fixed?: number) {
   const valuesMeters =
     units === "imperial"
       ? [0.3048, 1.524, 3.048, 7.62, 15.24]
       : [0.1, 0.5, 1, 5, 10];
+  if (fixed !== undefined && !valuesMeters.includes(fixed))
+    valuesMeters.push(fixed);
   return [
     { label: "Automatic", value: "automatic" },
     ...valuesMeters.map((valueMeters) => ({

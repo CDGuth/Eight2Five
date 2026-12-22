@@ -2,7 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Settings2 } from "lucide-react-native";
-import { useAnimatedReaction, runOnJS } from "react-native-reanimated";
+
 import {
   formatMapDistance,
   PansNetworkGrid,
@@ -71,21 +71,18 @@ export function ManagerMapScreen({
     [controller.mapUnits],
   );
 
-  useAnimatedReaction(
-    () => {
-      if (!livePosition) return null;
-      return {
-        xMeters: livePosition.value.xMeters,
-        yMeters: livePosition.value.yMeters,
-      };
-    },
-    (current) => {
-      runOnJS(updateLivePositionText)(current);
-    },
-  );
+  React.useEffect(() => {
+    if (!livePosition) {
+      updateLivePositionText(null);
+      return;
+    }
+    const refresh = () => updateLivePositionText(livePosition.value);
+    refresh();
+    const interval = setInterval(refresh, 200);
+    return () => clearInterval(interval);
+  }, [livePosition, updateLivePositionText]);
 
   const displayPositionText = livePositionText ?? selectedPositionText;
-
   const nodeById = React.useMemo(
     () => new Map(controller.nodes.map((node) => [node.id, node])),
     [controller.nodes],

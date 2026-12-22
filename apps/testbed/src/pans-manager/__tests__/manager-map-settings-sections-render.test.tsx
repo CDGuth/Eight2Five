@@ -2,6 +2,7 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 
 import {
+  getGridIntervalChoices,
   CameraSettingsSection,
   LiveDiagnosticsSettingsSection,
 } from "../components/manager-map-settings-modal";
@@ -59,4 +60,10 @@ test("live counter updates do not rerender the camera section", async () => {
   expect(mockHeadingRenders).toHaveBeenCalledWith("Live pipeline");
   expect(mockHeadingRenders).not.toHaveBeenCalledWith("Camera");
   await act(async () => tree.unmount());
+});
+
+test("preserves a fixed metric interval in imperial choices", () => {
+  expect(
+    getGridIntervalChoices("imperial", 1).filter((item) => item.value === "1"),
+  ).toHaveLength(1);
 });

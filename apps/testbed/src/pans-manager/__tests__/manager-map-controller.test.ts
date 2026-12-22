@@ -267,6 +267,17 @@ describe("manager map tracking diagnostics", () => {
       mapPositionUpdates: 6,
     });
 
+    act(() => {
+      controller.setGridSize({ width: 200, height: 200 });
+      controller.setFollow(true);
+    });
+    act(() => streamOptions.onSample(positionSample(10000)));
+    expect(controller.viewport.centerXMeters).toBe(10000);
+    await act(async () => {
+      streamOptions.onDisconnected?.("lost");
+    });
+    expect(controller.trackingStatus).toBe("stopped");
+    expect(controller.trackingDiagnostic).toBe("lost");
     await act(async () => tree.unmount());
   });
 });
