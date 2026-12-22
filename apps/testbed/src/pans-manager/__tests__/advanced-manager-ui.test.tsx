@@ -8,7 +8,13 @@ import {
 import { PansNetworkGrid } from "@eight2five/mobile/pans-manager";
 
 import { BatchResults } from "../components/batch-results";
-import { isDwm1001FirmwareRouteEnabled } from "../manager-flags";
+import { DeviceFirmwareScreen } from "../screens/device-firmware-screen";
+import { SwitchField } from "../components/manager-ui";
+import { Switch } from "@eight2five/ui/components/switch";
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({ deviceId: "test" }),
+}));
+jest.mock("../manager-context", () => ({ useManagedDevice: () => undefined }));
 
 jest.mock("expo-pans-ble-api", () => ({}));
 
@@ -222,7 +228,26 @@ describe("advanced DWM1001 manager UI", () => {
     await act(async () => tree.unmount());
   });
 
-  test("keeps firmware execution hidden behind the disabled flag", () => {
-    expect(isDwm1001FirmwareRouteEnabled).toBe(false);
+  test("shows firmware availability and labels the underlying switch", async () => {
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <>
+          <DeviceFirmwareScreen />
+          <SwitchField label="Grid" value disabled onChange={jest.fn()} />
+        </>,
+      );
+    });
+    expect(
+      tree.root.findAllByProps({
+        message: "Firmware update is disabled in this release.",
+      }).length,
+    ).toBeGreaterThan(0);
+    expect(tree.root.findByType(Switch).props).toMatchObject({
+      accessibilityLabel: "Grid",
+      disabled: true,
+      value: true,
+    });
+    await act(async () => tree.unmount());
   });
 });

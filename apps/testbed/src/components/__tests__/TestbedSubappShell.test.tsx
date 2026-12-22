@@ -8,6 +8,8 @@ import { useTestbedToolbarAction } from "../testbed-toolbar";
 jest.mock("expo-router", () => {
   const MockReact = jest.requireActual<typeof import("react")>("react");
   return {
+    useSegments: () => ["(tabs)"],
+    useRouter: () => ({}),
     useFocusEffect: (callback: () => void | (() => void)) =>
       MockReact.useEffect(callback, [callback]),
   };

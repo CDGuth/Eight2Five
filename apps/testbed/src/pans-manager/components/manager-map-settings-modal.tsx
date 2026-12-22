@@ -20,7 +20,7 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@eight2five/ui/components/modal";
-import { Switch } from "@eight2five/ui/components/switch";
+
 import { Divider } from "@eight2five/ui/components/divider";
 import { Text } from "@eight2five/ui/components/text";
 import { VStack } from "@eight2five/ui/components/vstack";
@@ -44,7 +44,7 @@ import type {
   PansMapDataController,
   PansMapVisibilityOptions,
 } from "../manager-map-controller";
-import { SelectField } from "./manager-ui";
+import { SelectField, SwitchField } from "./manager-ui";
 import { SettingHelp } from "./setting-help";
 import {
   MAP_AREA_MODE_CHOICES,
@@ -726,48 +726,12 @@ function SettingsSection({
   );
 }
 
-function SwitchRow({
-  label,
-  description,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  description?: string;
-  value: boolean;
-  onChange(value: boolean): void;
-  disabled?: boolean;
-}) {
-  const theme = useEight2FiveTheme();
+function SwitchRow(props: React.ComponentProps<typeof SwitchField>) {
   return (
-    <HStack
-      className="min-h-11 items-center justify-between"
-      style={{ gap: 16 }}
-    >
-      <VStack className="flex-1">
-        <Text
-          style={{
-            color: theme.text,
-            fontFamily: eight2FiveFonts.styleSemibold,
-          }}
-        >
-          {label}
-        </Text>
-        {description ? (
-          <Text selectable size="sm" style={{ color: theme.textMuted }}>
-            {description}
-          </Text>
-        ) : null}
-      </VStack>
-      <Switch
-        testID={`map-switch-${label.toLowerCase().replaceAll(" ", "-")}`}
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ false: theme.surfaceStrong, true: theme.accent }}
-      />
-    </HStack>
+    <SwitchField
+      {...props}
+      testID={`map-switch-${props.label.toLowerCase().replaceAll(" ", "-")}`}
+    />
   );
 }
 

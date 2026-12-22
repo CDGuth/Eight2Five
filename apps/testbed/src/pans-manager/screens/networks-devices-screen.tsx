@@ -1,4 +1,5 @@
 import React from "react";
+import { useRouter } from "expo-router";
 import { View } from "react-native";
 import {
   selectNetworkDeviceSections,
@@ -371,6 +372,14 @@ interface FlattenedListRowProps {
   onRefreshDevice(deviceId: string): Promise<PansInspectionResult>;
 }
 
+const networkTools = [
+  ["/networks/[networkId]/settings", "Settings"],
+  ["/networks/[networkId]/devices", "Devices"],
+  ["/networks/[networkId]/topology", "Topology"],
+  ["/networks/[networkId]/log", "Logs"],
+  ["/networks/[networkId]/batch-configure", "Batch"],
+] as const;
+
 function FlattenedListRow({
   row,
   expanded,
@@ -382,6 +391,7 @@ function FlattenedListRow({
   onOpenDeviceSettings,
   onRefreshDevice,
 }: FlattenedListRowProps) {
+  const router = useRouter();
   const theme = useEight2FiveTheme();
   if (row.kind === "networks-heading") {
     return (
@@ -404,6 +414,25 @@ function FlattenedListRow({
         >
           Networks
         </Heading>
+        <HStack className="flex-wrap px-2">
+          <Button
+            testID="create-profile"
+            variant="link"
+            onPress={() => router.push("/networks/new")}
+          >
+            <ButtonText>Create network</ButtonText>
+          </Button>
+          <Button
+            testID="import-profile"
+            variant="link"
+            onPress={() => router.push("/import")}
+          >
+            <ButtonText>Import</ButtonText>
+          </Button>
+          <Button variant="link" onPress={() => router.push("/settings")}>
+            <ButtonText>Manager settings</ButtonText>
+          </Button>
+        </HStack>
       </VStack>
     );
   }
@@ -428,9 +457,26 @@ function FlattenedListRow({
       />
     );
     if (!row.section.network) return header;
+    const networkId = row.section.network.id;
     return (
       <VStack style={{ marginBottom: expanded ? 0 : eight2FiveSpacing.md }}>
         {header}
+        {expanded && (
+          <HStack className="flex-wrap px-2">
+            {networkTools.map(([route, label]) => (
+              <Button
+                key={route}
+                testID={`network-${label}-${networkId}`}
+                variant="link"
+                onPress={() =>
+                  router.push({ pathname: route, params: { networkId } })
+                }
+              >
+                <ButtonText>{label}</ButtonText>
+              </Button>
+            ))}
+          </HStack>
+        )}
       </VStack>
     );
   }
