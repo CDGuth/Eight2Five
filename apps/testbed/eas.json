@@ -41,6 +41,13 @@
         "simulator": true,
         "resourceClass": "m-medium"
       }
+    },
+    "preview-optimized": {
+      "extends": "preview",
+      "env": {
+        "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH": "1",
+        "EXPO_UNSTABLE_TREE_SHAKING": "1"
+      }
     }
   }
 }
