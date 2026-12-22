@@ -26,10 +26,13 @@ import {
 } from "@eight2five/mobile/pans-manager";
 import { useSharedValue, type SharedValue } from "react-native-reanimated";
 
-import { useManagedDevices, useManagedNetworks } from "./manager-context";
+import {
+  useManagedDevices,
+  useManagedNetworks,
+  usePansLiveNetwork,
+} from "./manager-context";
 import { useRepositoryNetworkActions } from "./actions/repository-network-actions";
 import { useDeviceConfigurationActions } from "./actions/device-configuration-actions";
-import { usePositionLogActions } from "./actions/position-log-actions";
 import { displayError } from "./manager-utils";
 
 const STALE_FIX_MESSAGE = "No recent position. Waiting for the next fix.";
@@ -160,7 +163,7 @@ export function usePansMapDataController(
   const { updateNetworkMapSettings } = useRepositoryNetworkActions();
   const { applyConfiguration: applyDeviceConfiguration } =
     useDeviceConfigurationActions();
-  const { createPositionStream, refreshTopology } = usePositionLogActions();
+  const { createPositionStream, refreshTopology } = usePansLiveNetwork();
   const [selectedNetworkIds, setSelectedNetworkIds] = React.useState(
     () => new Set<string>(),
   );

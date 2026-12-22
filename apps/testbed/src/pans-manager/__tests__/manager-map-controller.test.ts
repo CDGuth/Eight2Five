@@ -28,6 +28,7 @@ jest.mock("../manager-context", () => ({
   useManagedNetworks: () => mockManager.networks,
   useManagedDevices: () => mockManager.devices,
   usePansActions: () => mockManager,
+  usePansLiveNetwork: () => mockManager,
 }));
 
 const visibility: PansMapVisibilityOptions = {

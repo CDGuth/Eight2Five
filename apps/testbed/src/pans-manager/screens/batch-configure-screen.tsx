@@ -20,10 +20,13 @@ import {
   StatePanel,
   SwitchField,
 } from "../components/manager-ui";
-import { useManagedNetwork, useManagedNetworks } from "../manager-context";
+import {
+  useManagedNetwork,
+  useManagedNetworks,
+  usePansActions,
+} from "../manager-context";
 import { useRepositoryNetworkActions } from "../actions/repository-network-actions";
 import { useDeviceConfigurationActions } from "../actions/device-configuration-actions";
-import { usePositionLogActions } from "../actions/position-log-actions";
 import { createManagerId, displayError } from "../manager-utils";
 
 type RoleAction = "keep" | "anchor" | "tag";
@@ -42,7 +45,7 @@ export function BatchConfigureScreen() {
   const { saveNetworkLocalDetails } = useRepositoryNetworkActions();
   const { migrateNetworkPan, assignToNetwork, applyConfiguration } =
     useDeviceConfigurationActions();
-  const { runBatch } = usePositionLogActions();
+  const { runBatch } = usePansActions();
   const { network, devices } = useManagedNetwork(params.networkId);
   const migration = params.migration === "1";
   const [selected, setSelected] = React.useState(
