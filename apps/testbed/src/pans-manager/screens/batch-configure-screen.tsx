@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import {
   getDeviceDisplayName,
   type ManagedDevice,
-  type ManagedDeviceConfig,
+  type HardwareDeviceChanges,
   type PansBatchOperationItem,
   type PansConfigurationResult,
 } from "@eight2five/mobile/pans-manager";
@@ -24,11 +24,7 @@ import { useManagedNetwork, useManagedNetworks } from "../manager-context";
 import { useRepositoryNetworkActions } from "../actions/repository-network-actions";
 import { useDeviceConfigurationActions } from "../actions/device-configuration-actions";
 import { usePositionLogActions } from "../actions/position-log-actions";
-import {
-  createManagerId,
-  defaultConfigForDevice,
-  displayError,
-} from "../manager-utils";
+import { createManagerId, displayError } from "../manager-utils";
 
 type RoleAction = "keep" | "anchor" | "tag";
 
@@ -44,7 +40,7 @@ export function BatchConfigureScreen() {
   const theme = useEight2FiveTheme();
   const networks = useManagedNetworks();
   const { saveNetworkLocalDetails } = useRepositoryNetworkActions();
-  const { migrateNetworkPan, assignToNetwork, configure } =
+  const { migrateNetworkPan, assignToNetwork, applyConfiguration } =
     useDeviceConfigurationActions();
   const { runBatch } = usePositionLogActions();
   const { network, devices } = useManagedNetwork(params.networkId);
@@ -56,7 +52,8 @@ export function BatchConfigureScreen() {
   const [roleAction, setRoleAction] = React.useState<RoleAction>("keep");
   const [uwbMode, setUwbMode] = React.useState("keep");
   const [led, setLed] = React.useState("keep");
-  const [initiatorId, setInitiatorId] = React.useState("none");
+  const [initiatorId, setInitiatorId] = React.useState("keep");
+  const [reviewedPlan, setReviewedPlan] = React.useState<string>();
   const [reviewing, setReviewing] = React.useState(false);
   const [running, setRunning] = React.useState(false);
   const [items, setItems] = React.useState<PansBatchOperationItem[]>([]);
@@ -93,7 +90,7 @@ export function BatchConfigureScreen() {
   const migrationParametersValid =
     !migration ||
     (Number.isInteger(targetPanId) &&
-      targetPanId >= 0 &&
+      targetPanId > 0 &&
       targetPanId <= 0xffff &&
       Number(params.oldPanId) === network.panId &&
       targetPanId !== network.panId &&
@@ -102,10 +99,42 @@ export function BatchConfigureScreen() {
           item.id !== network.id &&
           item.name.trim().toLowerCase() === intendedName.toLowerCase(),
       ));
+  const effectiveAnchors = selectedDevices.filter(
+    (d) =>
+      roleAction === "anchor" ||
+      (roleAction === "keep" &&
+        (d.lastKnownConfig?.role ?? d.role) === "anchor"),
+  );
+  const hasInitiatorChoice =
+    initiatorId === "keep" ||
+    (initiatorId === "none"
+      ? effectiveAnchors.length > 0
+      : effectiveAnchors.some((d) => d.id === initiatorId));
+  const changes = selectedDevices.map((device) =>
+    buildBatchConfiguration(device, { roleAction, uwbMode, led, initiatorId }),
+  );
+  const canReview =
+    migrationParametersValid &&
+    (selectedDevices.length > 0 || (migration && items.length > 0)) &&
+    (migration ||
+      (hasInitiatorChoice &&
+        (assignPan ||
+          changes.some((change) => Object.keys(change).length > 0))));
+  const planKey = JSON.stringify([
+    network.id,
+    network.panId,
+    targetPanId,
+    assignPan,
+    migration && items.length
+      ? items.map((item) => item.deviceId)
+      : selectedDevices.map((d) => d.id),
+    migration ? [] : changes,
+  ]);
+
   const execute = async () => {
-    if (!migrationParametersValid) {
+    if (running || !canReview || reviewedPlan !== planKey) {
       setError(
-        "This migration is stale or invalid. Return to network settings and review it again.",
+        "The selection or configuration changed. Review the plan again.",
       );
       return;
     }
@@ -148,7 +177,7 @@ export function BatchConfigureScreen() {
         setMessage(`PAN migration ${migrationResult.outcome}.`);
         return;
       }
-      const result = await runBatch<PansConfigurationResult>({
+      const result = await runBatch<PansConfigurationResult | undefined>({
         id: batchId.current,
         type: "batch-configure",
         deviceIds: selectedDevices.map((device) => device.id),
@@ -182,16 +211,10 @@ export function BatchConfigureScreen() {
               );
             }
           }
-          const device = devices.find((item) => item.id === deviceId)!;
-          const config = buildBatchConfiguration(device, {
-            assignPan: false,
-            panId: targetPanId,
-            roleAction,
-            uwbMode,
-            led,
-            initiatorId,
-          });
-          const configured = await configure(deviceId, config);
+          const change =
+            changes[selectedDevices.findIndex((item) => item.id === deviceId)];
+          if (!Object.keys(change).length) return undefined;
+          const configured = await applyConfiguration(deviceId, change);
           if (
             configured.outcome === "failure" ||
             configured.writes.some((write) => write.status !== "verified")
@@ -230,7 +253,7 @@ export function BatchConfigureScreen() {
   const failed = items.some(
     (item) => item.status === "failed" || item.status === "skipped",
   );
-  const planLocked = items.length > 0;
+  const planLocked = reviewing || running || items.length > 0;
   const labels = Object.fromEntries(
     devices.map((device) => [device.id, getDeviceDisplayName(device)]),
   );
@@ -278,66 +301,74 @@ export function BatchConfigureScreen() {
           onChange={setAssignPan}
           disabled={migration || running || planLocked}
         />
-        <SelectField<RoleAction>
-          label="Role configuration"
-          value={roleAction}
-          onChange={(value) => {
-            if (!planLocked) setRoleAction(value);
-          }}
-          choices={[
-            { label: "Keep current/default", value: "keep" },
-            { label: "Configure as anchors", value: "anchor" },
-            { label: "Configure as tags", value: "tag" },
-          ]}
-        />
-        <SelectField
-          label="UWB mode"
-          value={uwbMode}
-          onChange={(value) => {
-            if (!planLocked) setUwbMode(value);
-          }}
-          choices={[
-            { label: "Keep current/default", value: "keep" },
-            { label: "Active", value: "active" },
-            { label: "Passive", value: "passive" },
-            { label: "Off", value: "off" },
-          ]}
-        />
-        <SelectField
-          label="LED"
-          value={led}
-          onChange={(value) => {
-            if (!planLocked) setLed(value);
-          }}
-          choices={[
-            { label: "Keep current/default", value: "keep" },
-            { label: "Enabled", value: "on" },
-            { label: "Disabled", value: "off" },
-          ]}
-        />
-        <SelectField
-          label="Initiator"
-          value={initiatorId}
-          onChange={(value) => {
-            if (!planLocked) setInitiatorId(value);
-          }}
-          choices={[
-            { label: "None", value: "none" },
-            ...selectedDevices
-              .filter(
-                (device) => roleAction === "anchor" || device.role === "anchor",
-              )
-              .map((device) => ({
-                label: getDeviceDisplayName(device),
-                value: device.id,
-              })),
-          ]}
-        />
+        {!migration && (
+          <>
+            <SelectField<RoleAction>
+              disabled={planLocked}
+              label="Role configuration"
+              value={roleAction}
+              onChange={(value) => {
+                if (!planLocked) setRoleAction(value);
+              }}
+              choices={[
+                { label: "Keep current", value: "keep" },
+                { label: "Configure as anchors", value: "anchor" },
+                { label: "Configure as tags", value: "tag" },
+              ]}
+            />
+            <SelectField
+              disabled={planLocked}
+              label="UWB mode"
+              value={uwbMode}
+              onChange={(value) => {
+                if (!planLocked) setUwbMode(value);
+              }}
+              choices={[
+                { label: "Keep current", value: "keep" },
+                { label: "Active", value: "active" },
+                { label: "Passive", value: "passive" },
+                { label: "Off", value: "off" },
+              ]}
+            />
+            <SelectField
+              disabled={planLocked}
+              label="LED"
+              value={led}
+              onChange={(value) => {
+                if (!planLocked) setLed(value);
+              }}
+              choices={[
+                { label: "Keep current", value: "keep" },
+                { label: "Enabled", value: "on" },
+                { label: "Disabled", value: "off" },
+              ]}
+            />
+            <SelectField
+              disabled={planLocked}
+              label="Initiator"
+              value={initiatorId}
+              onChange={(value) => {
+                if (!planLocked) setInitiatorId(value);
+              }}
+              choices={[
+                { label: "Keep current", value: "keep" },
+                { label: "Clear selected anchors", value: "none" },
+                ...effectiveAnchors.map((device) => ({
+                  label: getDeviceDisplayName(device),
+                  value: device.id,
+                })),
+              ]}
+            />
+          </>
+        )}
         {!reviewing ? (
           <ManagerButton
             label="Review plan"
-            isDisabled={!selectedDevices.length || !migrationParametersValid}
-            onPress={() => setReviewing(true)}
+            isDisabled={!canReview}
+            onPress={() => {
+              setReviewedPlan(planKey);
+              setReviewing(true);
+            }}
           />
         ) : (
           <VStack space="sm">
@@ -347,7 +378,32 @@ export function BatchConfigureScreen() {
                 ? `Old PAN ${params.oldPanId}; new PAN ${targetPanId}. Local PAN changes only after all succeed.`
                 : "No rollback of successful items."}
             </Text>
+            {!migration &&
+              selectedDevices.map((device, i) => (
+                <Text key={device.id} size="sm">
+                  {getDeviceDisplayName(device)} ·{" "}
+                  {[
+                    ...(assignPan ? ["PAN " + targetPanId] : []),
+                    ...Object.entries(changes[i]).map(
+                      ([key, value]) => key + " = " + String(value),
+                    ),
+                  ].join(", ") || "No changes"}
+                </Text>
+              ))}
+            {!running && !items.length && (
+              <ManagerButton
+                label="Edit plan"
+                variant="outline"
+                onPress={() => setReviewing(false)}
+              />
+            )}
             <ManagerButton
+              isDisabled={
+                running ||
+                !canReview ||
+                reviewedPlan !== planKey ||
+                (items.length > 0 && !failed && !error)
+              }
               label={failed ? "Retry failed items" : "Confirm and execute"}
               loading={running}
               onPress={() => void execute()}
@@ -377,48 +433,26 @@ export function BatchConfigureScreen() {
 export function buildBatchConfiguration(
   device: ManagedDevice,
   plan: {
-    assignPan: boolean;
-    panId: number;
     roleAction: RoleAction;
     uwbMode: string;
     led: string;
     initiatorId: string;
   },
-): ManagedDeviceConfig {
-  const current = defaultConfigForDevice(device);
-  const common = {
-    ...(current.label ? { label: current.label } : {}),
-    ...(plan.assignPan
-      ? { panId: plan.panId }
-      : current.panId !== undefined
-        ? { panId: current.panId }
-        : {}),
-    uwbMode: (plan.uwbMode === "keep"
-      ? current.uwbMode
-      : plan.uwbMode) as ManagedDeviceConfig["uwbMode"],
-    ledEnabled: plan.led === "keep" ? current.ledEnabled : plan.led === "on",
-    firmwareUpdateEnabled: current.firmwareUpdateEnabled,
-  };
-  const role = plan.roleAction === "keep" ? current.role : plan.roleAction;
-  if (role === "anchor") {
-    return {
-      ...common,
-      role: "anchor",
-      initiatorEnabled: plan.initiatorId === device.id,
-      ...(current.role === "anchor" && current.position
-        ? { position: current.position }
-        : {}),
-    };
-  }
-  return {
-    ...common,
-    role: "tag",
-    locationEngineEnabled:
-      current.role === "tag" ? current.locationEngineEnabled : true,
-    lowPowerModeEnabled:
-      current.role === "tag" ? current.lowPowerModeEnabled : false,
-    stationaryDetectionEnabled:
-      current.role === "tag" ? current.stationaryDetectionEnabled : true,
-    locationDataMode: current.role === "tag" ? current.locationDataMode : 0,
-  };
+): HardwareDeviceChanges {
+  const role =
+    plan.roleAction === "keep"
+      ? (device.lastKnownConfig?.role ?? device.role)
+      : plan.roleAction;
+  const changes: HardwareDeviceChanges = {};
+  if (plan.roleAction !== "keep") changes.role = plan.roleAction;
+  if (
+    plan.uwbMode === "active" ||
+    plan.uwbMode === "passive" ||
+    plan.uwbMode === "off"
+  )
+    changes.uwbMode = plan.uwbMode;
+  if (plan.led !== "keep") changes.ledEnabled = plan.led === "on";
+  if (role === "anchor" && plan.initiatorId !== "keep")
+    changes.initiatorEnabled = plan.initiatorId === device.id;
+  return changes;
 }
