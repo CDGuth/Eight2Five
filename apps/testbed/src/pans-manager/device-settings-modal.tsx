@@ -130,6 +130,7 @@ function DeviceSettingsEditor({
     if (!isOpen) activeDeviceId.current = undefined;
   }, [isOpen]);
 
+  const { mergeInspection } = draft;
   const deviceId = device?.id;
   React.useEffect(() => {
     if (
@@ -145,7 +146,7 @@ function DeviceSettingsEditor({
       setInspectionError(undefined);
       inspectDevice(deviceId)
         .then((result) => {
-          if (mounted.current) draft.mergeInspection(result);
+          if (mounted.current) mergeInspection(result);
         })
         .catch((cause) => {
           if (activeDeviceId.current === deviceId)
@@ -159,7 +160,7 @@ function DeviceSettingsEditor({
       cancelAnimationFrame(frame);
       if (!inspectionStarted) inspectionAttempted.current = false;
     };
-  }, [available, deviceId, draft.mergeInspection, inspectDevice, isOpen]);
+  }, [available, deviceId, mergeInspection, inspectDevice, isOpen]);
 
   const update = draft.updateField;
   const updatePosition = draft.updatePosition;

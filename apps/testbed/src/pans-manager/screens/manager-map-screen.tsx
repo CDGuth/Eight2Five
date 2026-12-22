@@ -56,33 +56,35 @@ export function ManagerMapScreen({
     : undefined;
   const livePosition = selectedNode?.livePosition;
 
-  const [livePositionText, setLivePositionText] = React.useState<string>();
-
-  const updateLivePositionText = React.useCallback(
-    (point: { xMeters: number; yMeters: number } | null) => {
-      if (!point) {
-        setLivePositionText(undefined);
-        return;
-      }
-      setLivePositionText(
-        `X ${formatMapDistance(point.xMeters, controller.mapUnits)} · Y ${formatMapDistance(point.yMeters, controller.mapUnits)}`,
-      );
-    },
-    [controller.mapUnits],
-  );
-
+  const [liveLabel, setLiveLabel] = React.useState<{
+    id: string;
+    text: string;
+  }>();
+  const selectedId = selectedNode?.id;
+  const units = controller.mapUnits;
   React.useEffect(() => {
-    if (!livePosition) {
-      updateLivePositionText(null);
-      return;
-    }
-    const refresh = () => updateLivePositionText(livePosition.value);
-    refresh();
-    const interval = setInterval(refresh, 200);
-    return () => clearInterval(interval);
-  }, [livePosition, updateLivePositionText]);
+    if (!livePosition || !selectedId) return;
+    const refresh = () => {
+      const point = livePosition.value;
+      const text = `X ${formatMapDistance(point.xMeters, units)} · Y ${formatMapDistance(point.yMeters, units)}`;
+      setLiveLabel((previous) =>
+        previous?.id === selectedId && previous.text === text
+          ? previous
+          : { id: selectedId, text },
+      );
+    };
+    const first = setTimeout(refresh, 0);
+    const timer = setInterval(refresh, 200);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [livePosition, selectedId, units]);
+  const displayPositionText =
+    livePosition && liveLabel && liveLabel.id === selectedId
+      ? liveLabel.text
+      : selectedPositionText;
 
-  const displayPositionText = livePositionText ?? selectedPositionText;
   const nodeById = React.useMemo(
     () => new Map(controller.nodes.map((node) => [node.id, node])),
     [controller.nodes],

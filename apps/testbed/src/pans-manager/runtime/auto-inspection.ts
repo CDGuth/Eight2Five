@@ -1,11 +1,11 @@
 import React from "react";
 import type {
   ManagedDevice,
+  DiscoveredDeviceSnapshot,
   PansInspectionResult,
 } from "@eight2five/mobile/pans-manager";
 import type { PansManagerRuntime } from "../manager-context";
 import { trackRuntimeAction } from "./runtime-lifecycle";
-import type { DiscoveredDeviceSnapshot } from "@eight2five/mobile/pans-manager";
 
 export const AUTO_INSPECTION_RETRY_BASE_MS = 1_000;
 export const AUTO_INSPECTION_RETRY_MAX_MS = 30_000;

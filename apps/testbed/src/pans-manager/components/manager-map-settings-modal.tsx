@@ -25,7 +25,6 @@ import { Divider } from "@eight2five/ui/components/divider";
 import { Text } from "@eight2five/ui/components/text";
 import { VStack } from "@eight2five/ui/components/vstack";
 import {
-  eight2FiveFonts,
   eight2FiveRadii,
   eight2FiveSpacing,
   useEight2FiveTheme,
