@@ -38,6 +38,7 @@ export function useNetworkSettingsDraft(
   const [message, setMessage] = React.useState<string>();
   const [error, setError] = React.useState<string>();
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const loadedVersion = React.useRef<number | undefined>(undefined);
   const loadedNetworkId = React.useRef<string | undefined>(undefined);
   const latest = React.useRef({
     network,
@@ -65,6 +66,7 @@ export function useNetworkSettingsDraft(
   React.useEffect(() => {
     if (!network || loadedNetworkId.current === network.id) return;
     loadedNetworkId.current = network.id;
+    loadedVersion.current = network.updatedAt;
     setName(network.name);
     setNotes(network.notes ?? "");
     setSettings(networkSettingsToForm(network.settings));
@@ -95,16 +97,20 @@ export function useNetworkSettingsDraft(
       )
     )
       return setError("A network with this name already exists.");
+    if (network.updatedAt !== loadedVersion.current)
+      return setError("Network changed. Reopen settings before saving.");
     const parsed = parseNetworkSettingsForm(settings);
     if ("error" in parsed) return setError(parsed.error);
     try {
+      const updatedAt = Date.now();
       await actions.saveNetwork({
         ...network,
         name: name.trim(),
         notes: notes.trim() || undefined,
         settings: parsed.settings,
-        updatedAt: Date.now(),
+        updatedAt,
       });
+      loadedVersion.current = updatedAt;
       setMessage("Network settings saved. Hardware was not changed.");
     } catch (saveError) {
       setError(displayError(saveError));

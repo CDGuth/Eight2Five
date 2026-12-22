@@ -191,24 +191,54 @@ export class PansNetworkExportService {
       existing.map((network) => network.name),
       existing.find((network) => network.id === data.network.id)?.name,
     );
-    await this.repository.saveNetwork(data.network);
-    const importedNetworks = await this.repository.listNetworks();
-    for (const device of data.devices) {
-      const importedDevice = withLatestImportedHardwareCache(
-        device,
-        data.configurations,
+    const others = existing.filter((n) => n.id !== data.network.id);
+    if (others.some((n) => n.panId === data.network.panId))
+      throw new ManagerError(
+        "INVALID_CONFIGURATION",
+        "Another saved network uses this PAN ID.",
       );
-      await this.repository.saveDevice(
-        reconcileDeviceCachedProfileMatch(
-          importedDevice,
-          importedNetworks,
-          data.exportedAt,
-        ),
+    if (
+      existing.some(
+        (n) => n.id === data.network.id && n.panId !== data.network.panId,
+      )
+    )
+      throw new ManagerError(
+        "INVALID_CONFIGURATION",
+        "Use PAN migration to change a saved profile's PAN ID.",
       );
-    }
-    for (const snapshot of data.configurations) {
-      await this.repository.saveDeviceSnapshot(snapshot);
-    }
+    const profiles = [...others, data.network];
+    const saved = await this.repository.listDevices();
+    const byId = new Map(saved.map((d) => [d.id, d]));
+    const byTransport = new Map(saved.map((d) => [d.transportDeviceId, d.id]));
+    const devices = data.devices.map((device) => {
+      const local = byId.get(device.id);
+      const owner = byTransport.get(device.transportDeviceId);
+      if (
+        (local && local.transportDeviceId !== device.transportDeviceId) ||
+        (owner !== undefined && owner !== device.id)
+      )
+        throw new ManagerError(
+          "INVALID_CONFIGURATION",
+          "Imported device identity conflicts with another device.",
+        );
+      byTransport.set(device.transportDeviceId, device.id);
+      return reconcileDeviceCachedProfileMatch(
+        {
+          ...withLatestImportedHardwareCache(device, data.configurations),
+          ...(local?.nickname !== undefined
+            ? { nickname: local.nickname }
+            : {}),
+          ...(local?.notes !== undefined ? { notes: local.notes } : {}),
+        },
+        profiles,
+        data.exportedAt,
+      );
+    });
+    await this.repository.importProfile(
+      data.network,
+      devices,
+      data.configurations,
+    );
     return data;
   }
 }

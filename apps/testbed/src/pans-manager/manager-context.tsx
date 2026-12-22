@@ -801,9 +801,12 @@ export function PansManagerProvider({
       if (!runtime) throw new Error("Manager is not ready.");
       const manager = await import("@eight2five/mobile/pans-manager");
       manager.assertNetworkProfilePanId(input.panId);
+      const currentProfiles = await runtime.repository.listNetworks();
+      if (currentProfiles.some((n) => n.panId === input.panId))
+        throw new Error("Another saved network uses this ID.");
       manager.assertUniqueName(
         input.name,
-        networks.map((network) => network.name),
+        currentProfiles.map((network) => network.name),
       );
       const now = Date.now();
       const network: ManagedNetwork = {
@@ -843,14 +846,14 @@ export function PansManagerProvider({
         );
         if (assignment.device)
           await publishDevice(assignment.device.id, assignment.device, [
-            ...networks,
+            ...currentProfiles,
             savedNetwork,
           ]);
       }
       setSelectedDiscoveryIds(new Set());
       return { network: savedNetwork, configurations };
     },
-    [networks, persistDiscovery, persistedStore, publishDevice, runtime],
+    [persistDiscovery, persistedStore, publishDevice, runtime],
   );
 
   const saveNetwork = React.useCallback(

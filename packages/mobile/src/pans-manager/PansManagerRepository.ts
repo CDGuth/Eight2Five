@@ -13,6 +13,11 @@ import type {
 export interface PansManagerRepository {
   initialize(): Promise<void>;
 
+  importProfile(
+    network: ManagedNetwork,
+    devices: ManagedDevice[],
+    snapshots: DeviceConfigurationSnapshot[],
+  ): Promise<void>;
   listNetworks(): Promise<ManagedNetwork[]>;
   getNetwork(id: string): Promise<ManagedNetwork | undefined>;
   saveNetwork(network: ManagedNetwork): Promise<ManagedNetwork>;

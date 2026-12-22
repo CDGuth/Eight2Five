@@ -3,6 +3,28 @@ import { SqlitePansManagerRepository } from "../SqlitePansManagerRepository";
 import { DEFAULT_MANAGED_NETWORK_SETTINGS } from "../types";
 
 describe("SqlitePansManagerRepository contracts", () => {
+  test("imports profile and devices on one transaction handle and propagates a failed write", async () => {
+    const runAsync = jest
+      .fn()
+      .mockResolvedValueOnce({ changes: 1 })
+      .mockRejectedValueOnce(new Error("duplicate transport"));
+    const withExclusiveTransactionAsync = jest.fn(async (task) =>
+      task({ runAsync }),
+    );
+    const repo = new SqlitePansManagerRepository({
+      withExclusiveTransactionAsync,
+    } as unknown as SQLiteDatabase);
+    await expect(
+      repo.importProfile(
+        network("first", "First"),
+        [{ id: "a", transportDeviceId: "radio", createdAt: 1, updatedAt: 1 }],
+        [],
+      ),
+    ).rejects.toThrow("duplicate transport");
+    expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(runAsync).toHaveBeenCalledTimes(2);
+  });
+
   test("saveNetworks uses one transaction and returns rows in input order", async () => {
     const rows = {
       first: networkRow("first", "First"),
