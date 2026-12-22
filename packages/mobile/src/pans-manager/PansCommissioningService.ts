@@ -319,6 +319,31 @@ export class PansCommissioningService {
     }
   }
 
+  private async migrationMembers(
+    networkId: string,
+    operationId: string,
+    targetPanId: number,
+  ) {
+    const ids = new Set(
+      (await this.repository.listNetworkDevices(networkId)).map((d) => d.id),
+    );
+    // Reconciliation can detach already moved devices while the profile still
+    // has the old PAN. Count only retained, verified writes with matching cache.
+    for (const item of await this.repository.listBatchItems(operationId)) {
+      if (item.status !== "succeeded" || ids.has(item.deviceId)) continue;
+      const device = await this.repository.getDevice(item.deviceId);
+      if (
+        device &&
+        !device.networkId &&
+        device.lastKnownConfig?.panId === targetPanId &&
+        isConfigurationResult(item.result) &&
+        isExactPanConfiguration(item.result, targetPanId)
+      )
+        ids.add(item.deviceId);
+    }
+    return sortIds([...ids]);
+  }
+
   async migrateNetworkProfilePan(
     input: MigrateNetworkProfilePanInput,
   ): Promise<MigrateNetworkProfilePanResult> {
@@ -363,15 +388,39 @@ export class PansCommissioningService {
           "Another saved network profile already uses that PAN ID.",
         );
       }
-      memberIds = sortIds(
-        (await this.repository.listNetworkDevices(network.id)).map(
-          (device) => device.id,
-        ),
-      );
-      const existingOperation = await this.repository.getBatchOperation(
+      let existingOperation = await this.repository.getBatchOperation(
         input.operationId,
       );
+      if (!existingOperation) {
+        // A reopened editor has a fresh ID. Only resume the latest migration
+        // for this same profile and direction, never a previous round trip.
+        const latest = (await this.repository.listBatchOperations()).find(
+          (op) =>
+            op.type === "network-profile-pan-migration" &&
+            op.metadata?.networkId === input.networkId,
+        );
+        if (
+          latest?.metadata?.previousPanId === network.panId &&
+          latest.metadata.targetPanId === input.targetPanId
+        ) {
+          existingOperation = latest;
+          base.operationId = latest.id;
+        }
+      }
       validateMigrationRetry(existingOperation, network.id, input.targetPanId);
+      if (
+        existingOperation &&
+        existingOperation.metadata?.previousPanId !== network.panId
+      )
+        throw new ManagerError(
+          "INVALID_CONFIGURATION",
+          "The source PAN has changed since this migration began.",
+        );
+      memberIds = await this.migrationMembers(
+        network.id,
+        base.operationId,
+        input.targetPanId,
+      );
       const originalMemberIds = migrationMemberIds(existingOperation);
       if (originalMemberIds && !sameIds(originalMemberIds, memberIds)) {
         return {
@@ -400,7 +449,7 @@ export class PansCommissioningService {
     let batchResult: PansBatchRunResult<PansConfigurationResult>;
     try {
       batchResult = await this.batch.run({
-        id: input.operationId,
+        id: base.operationId,
         type: "network-profile-pan-migration",
         deviceIds: memberIds,
         signal: input.signal,
@@ -466,10 +515,10 @@ export class PansCommissioningService {
       deviceResults.every((result) => result.outcome === "verified");
     let latestMemberIds: string[];
     try {
-      latestMemberIds = sortIds(
-        (await this.repository.listNetworkDevices(network.id)).map(
-          (device) => device.id,
-        ),
+      latestMemberIds = await this.migrationMembers(
+        network.id,
+        base.operationId,
+        input.targetPanId,
       );
     } catch (error) {
       return {

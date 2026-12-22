@@ -812,6 +812,56 @@ describe("PansManagerProvider", () => {
     }
   });
 
+  it("reconciles migrated devices using the committed profile PAN", async () => {
+    const profile = {
+      id: "profile",
+      name: "network",
+      panId: 1,
+      settings: DEFAULT_MANAGED_NETWORK_SETTINGS,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const device = {
+      id: "device",
+      networkId: profile.id,
+      transportDeviceId: "radio",
+      createdAt: 1,
+      updatedAt: 1,
+      lastKnownConfig: {
+        role: "anchor" as const,
+        panId: 1,
+        initiatorEnabled: true,
+        ledEnabled: true,
+        firmwareUpdateEnabled: false,
+        uwbMode: "active" as const,
+      },
+    };
+    const runtime = createRuntimeValue();
+    runtime.repository.listNetworks = jest.fn(async () => [{ ...profile }]);
+    runtime.repository.listDevices = jest.fn(async () => [device]);
+    runtime.repository.getDevice = jest.fn(async () => device);
+    runtime.repository.dissociateDevice = jest.fn();
+    runtime.commissioning.migrateNetworkProfilePan = jest.fn(async () => {
+      profile.panId = 2;
+      device.lastKnownConfig.panId = 2;
+      return { network: profile, deviceResults: [{ deviceId: "device" }] };
+    }) as unknown as PansManagerRuntime["commissioning"]["migrateNetworkProfilePan"];
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <PansManagerProvider createRuntime={async () => runtime}>
+          <CommissioningHarness />
+        </PansManagerProvider>,
+      );
+    });
+    await act(async () => {
+      await tree.root.findByProps({ testID: "migrate-pan" }).props.onPress();
+    });
+    expect(runtime.repository.dissociateDevice).not.toHaveBeenCalled();
+    expect(runtime.repository.listNetworks).toHaveBeenCalledTimes(2);
+    await act(async () => tree.unmount());
+  });
+
   it("exposes commissioning operations and refreshes persisted state", async () => {
     const assignDeviceToNetworkProfile = jest.fn().mockResolvedValue({
       deviceId: "device",

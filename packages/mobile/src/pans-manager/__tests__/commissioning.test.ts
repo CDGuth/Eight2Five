@@ -304,6 +304,41 @@ describe("PansCommissioningService PAN migration", () => {
     expect((await repository.getNetwork("profile"))?.panId).toBe(1);
   });
 
+  test("resumes verified devices detached during a partial migration after reopening", async () => {
+    const repo = await migrationRepository(["a", "b"]);
+    let offline = true;
+    const writes: string[] = [];
+    const service = migrationService(repo, async (id, panId) => {
+      writes.push(id);
+      if (id === "b" && offline) throw new Error("offline");
+      return configurationResult(id, panId);
+    });
+    const run = (operationId: string) =>
+      service.migrateNetworkProfilePan({
+        networkId: "profile",
+        targetPanId: 2,
+        operationId,
+      });
+    expect((await run("first")).outcome).toBe("partial");
+    await repo.saveDevice({
+      ...device("a", undefined),
+      lastKnownConfig: {
+        role: "anchor",
+        panId: 2,
+        uwbMode: "active",
+        ledEnabled: true,
+        initiatorEnabled: false,
+        firmwareUpdateEnabled: false,
+      },
+    });
+    offline = false;
+    expect(await run("reopened")).toMatchObject({
+      outcome: "migrated",
+      operationId: "first",
+    });
+    expect(writes).toEqual(["a", "b", "b"]);
+  });
+
   test("does not update the profile when membership changes during the batch", async () => {
     const repository = await migrationRepository(["a"]);
     const service = migrationService(repository, async (deviceId, panId) => {

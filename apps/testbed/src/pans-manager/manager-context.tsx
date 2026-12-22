@@ -514,7 +514,9 @@ export function PansManagerProvider({
         } catch (error) {
           if (active) {
             setInitializationError(
-              `Saved device snapshots could not be loaded: ${displayError(error)}`,
+              `Saved device snapshots could not be loaded: ${displayError(
+                error,
+              )}`,
             );
           }
           return;
@@ -701,7 +703,11 @@ export function PansManagerProvider({
   }, [runtime]);
 
   const publishDevice = React.useCallback(
-    async (deviceId: string, canonical?: ManagedDevice) => {
+    async (
+      deviceId: string,
+      canonical?: ManagedDevice,
+      profiles = networks,
+    ) => {
       if (!runtime) throw new Error("Manager is not ready.");
       let device = canonical ?? (await runtime.repository.getDevice(deviceId));
       const snapshotPromise =
@@ -714,7 +720,7 @@ export function PansManagerProvider({
       }
       const reconciled = reconcileDeviceCachedProfileMatch(
         device,
-        networks,
+        profiles,
         Date.now(),
       );
       if (reconciled !== device) {
@@ -836,7 +842,10 @@ export function PansManagerProvider({
           },
         );
         if (assignment.device)
-          await publishDevice(assignment.device.id, assignment.device);
+          await publishDevice(assignment.device.id, assignment.device, [
+            ...networks,
+            savedNetwork,
+          ]);
       }
       setSelectedDiscoveryIds(new Set());
       return { network: savedNetwork, configurations };
@@ -1152,16 +1161,12 @@ export function PansManagerProvider({
       if (!runtime) throw new Error("Manager is not ready.");
       const result =
         await runtime.commissioning.migrateNetworkProfilePan(input);
-      if (result.network) {
-        persistedStore.upsertNetwork(result.network);
-        setNetworks((current) => upsertRecord(current, result.network!));
-      }
-      await Promise.all(
-        result.deviceResults.map((item) => publishDevice(item.deviceId)),
-      );
+      // Reconcile against the committed profile, never the pre-migration render.
+      if (result.network || result.deviceResults.length)
+        await refreshPersisted();
       return result;
     },
-    [persistedStore, publishDevice, runtime],
+    [refreshPersisted, runtime],
   );
 
   const disconnectDevice = React.useCallback(
