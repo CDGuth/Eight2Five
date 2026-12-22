@@ -115,4 +115,4 @@ This project follows a disciplined git workflow. The rules below are mandatory.
 - Keep shared development rules in this file and reusable workflows in `.agents/skills/`.
 - Codex loads `.codex/config.toml` in a trusted checkout. Start Codex with Node and `npx` on PATH. To authorize Expo, run `codex mcp login expo` from the repository root. Configure Context7 in your user settings.
 - Keep credentials, absolute machine paths and personal model preferences out of shared configuration.
-- Use the read-only `explore` agent for independent investigations when useful. Provide a focused question, relevant paths and the evidence needed. Verify changes with the appropriate root scripts and report untested platforms.
+- Verify changes with the appropriate root scripts and report untested platforms.
