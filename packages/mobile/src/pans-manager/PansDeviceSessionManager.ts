@@ -195,6 +195,7 @@ export interface PansSessionOptions {
 export class PansDeviceSessionManager {
   private readonly connections = new Map<string, ConnectionEntry>();
   private mutationTail: Promise<void> = Promise.resolve();
+  private closed = false;
   private pendingMutations = 0;
   private liveLease?: LiveLease;
 
@@ -208,6 +209,8 @@ export class PansDeviceSessionManager {
     operation: (session: ConnectedPansSession) => Promise<T>,
     options: PansSessionOptions = {},
   ): Promise<T> {
+    if (this.closed)
+      throw new ManagerError("OPERATION_CANCELLED", "Session manager closed.");
     this.assertNoLiveLease();
     this.pendingMutations += 1;
     try {
@@ -237,6 +240,8 @@ export class PansDeviceSessionManager {
     transportDeviceId: string,
     options: PansSessionOptions = {},
   ): Promise<PansLiveSession> {
+    if (this.closed)
+      throw new ManagerError("OPERATION_CANCELLED", "Session manager closed.");
     if (this.liveLease || this.pendingMutations > 0) throw sessionBusyError();
     const lease: LiveLease = {
       deviceId: transportDeviceId,
@@ -288,6 +293,8 @@ export class PansDeviceSessionManager {
   }
 
   async closeAll(): Promise<void> {
+    this.closed = true;
+    await this.mutationTail;
     this.liveLease = undefined;
     const deviceIds = Array.from(this.connections.keys());
     const results = await Promise.allSettled(

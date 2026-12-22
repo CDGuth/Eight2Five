@@ -489,6 +489,11 @@ export function usePansMapDataController(
             setTrackingCounters(snapshot);
           }
         },
+        onDisconnected: (message) => {
+          if (streamRef.current !== stream) return;
+          setTrackingDiagnostic(message);
+          void stopTracking();
+        },
         onDiagnostic: (message) => {
           if (streamRef.current === stream) {
             trackingDiagnosticRef.current = message;
@@ -517,6 +522,7 @@ export function usePansMapDataController(
     liveTagPosition,
     createPositionStream,
     selectedDirectTagId,
+    stopTracking,
     trackingStatus,
   ]);
 

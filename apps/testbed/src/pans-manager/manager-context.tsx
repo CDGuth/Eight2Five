@@ -69,7 +69,10 @@ import {
   useManagedNetworks,
   useManagerSettings,
 } from "./stores/persisted-store";
-import { closePansManagerRuntime } from "./runtime/runtime-lifecycle";
+import {
+  closePansManagerRuntime,
+  trackRuntimeAction,
+} from "./runtime/runtime-lifecycle";
 import { createDefaultPansManagerRuntime } from "./runtime/default-runtime";
 import {
   autoInspectionRetryDelay,
@@ -471,7 +474,7 @@ export function PansManagerProvider({
       closePromise ??= closePansManagerRuntime(opened);
       return closePromise;
     };
-    createRuntime({
+    const initializing = createRuntime({
       module: (status) => active && setModuleStatus(status),
       storage: (status) => active && setStorageStatus(status),
     })
@@ -534,7 +537,9 @@ export function PansManagerProvider({
       });
     return () => {
       active = false;
-      void closeOpenedRuntime();
+      void initializing
+        .then(closeOpenedRuntime)
+        .catch((error) => console.warn("PANS shutdown failed", error));
     };
   }, [createRuntime, persistedStore, runtimeAttempt]);
 
@@ -1062,7 +1067,7 @@ export function PansManagerProvider({
       )
         continue;
       autoInspectedDeviceIdsRef.current.add(device.id);
-      void inspectDevice(device.id)
+      void trackRuntimeAction(runtime, () => inspectDevice(device.id))
         .then(() => {
           if (autoInspectionRuntimeGenerationRef.current !== runtimeGeneration)
             return;
@@ -1441,21 +1446,25 @@ export function PansManagerProvider({
     ],
   );
 
+  const actionRuntimeRef = React.useRef(runtime);
   const actionImplementationsRef = React.useRef(value);
   React.useEffect(() => {
     actionImplementationsRef.current = value;
-  }, [value]);
+    actionRuntimeRef.current = runtime;
+  }, [value, runtime]);
   const [actions] = React.useState<PansActions>(
     () =>
       Object.fromEntries(
         actionKeys.map((key) => [
           key,
           (...args: unknown[]) =>
-            (
-              actionImplementationsRef.current[key] as (
-                ...values: unknown[]
-              ) => unknown
-            )(...args),
+            trackRuntimeAction(actionRuntimeRef.current, () =>
+              (
+                actionImplementationsRef.current[key] as (
+                  ...values: unknown[]
+                ) => unknown
+              )(...args),
+            ),
         ]),
       ) as PansActions,
   );

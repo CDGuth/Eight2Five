@@ -230,11 +230,10 @@ class ExpoPansBleApiModule : Module() {
         return@AsyncFunction
       }
 
-      pendingPermissionPromise?.reject(
-        "OPERATION_FAILED",
-        "A newer permission request replaced the previous request.",
-        null
-      )
+      if (pendingPermissionPromise != null) {
+        promise.reject("OPERATION_FAILED", "A permission request is already in progress.", null)
+        return@AsyncFunction
+      }
       pendingPermissionPromise = promise
       hasRequestedPermissions = true
 
@@ -247,8 +246,10 @@ class ExpoPansBleApiModule : Module() {
 
       permissions.askForPermissions(
         {
-          pendingPermissionPromise?.resolve(permissionStatusMap())
-          pendingPermissionPromise = null
+          if (pendingPermissionPromise === promise) {
+            pendingPermissionPromise = null
+            promise.resolve(permissionStatusMap())
+          }
         },
         *missing.toTypedArray()
       )

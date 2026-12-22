@@ -19,11 +19,34 @@ import {
   usePansDiscovery,
   usePansManager,
 } from "../manager-context";
+import {
+  closePansManagerRuntime,
+  trackRuntimeAction,
+} from "../runtime/runtime-lifecycle";
 import { usePansMapDataController } from "../manager-map-controller";
 
 jest.mock("expo-pans-ble-api", () => ({}));
 
 describe("PansManagerProvider", () => {
+  it("waits for storage writes and closes even after discovery or flush errors", async () => {
+    const runtime = createRuntimeValue();
+    const deferred = createDeferred<void>();
+    trackRuntimeAction(runtime, () => deferred.promise);
+    runtime.discovery.stop = jest.fn(async () => {
+      throw new Error("scan failure");
+    });
+    runtime.logs.flush = jest.fn(async () => {
+      throw new Error("flush failure");
+    });
+    const close = closePansManagerRuntime(runtime);
+    await flushPromises();
+    expect(runtime.closeStorage).not.toHaveBeenCalled();
+    deferred.resolve();
+    await expect(close).rejects.toThrow("scan failure");
+    expect(runtime.logs.flush).toHaveBeenCalled();
+    expect(runtime.closeStorage).toHaveBeenCalledTimes(1);
+  });
+
   it("does not rerender a map controller for discovery-only emissions", async () => {
     let emitDiscoveries!: (items: DiscoveredDeviceSnapshot[]) => void;
     const renderProbe = jest.fn();

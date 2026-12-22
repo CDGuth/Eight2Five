@@ -50,6 +50,21 @@ describe("PansDeviceSessionManager", () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 
+  test("shutdown drains queued writes and refuses new work", async () => {
+    const manager = new PansDeviceSessionManager(gateway());
+    const order: string[] = [];
+    const first = manager.withConnectedDevice("a", async () => order.push("a"));
+    const second = manager.withConnectedDevice("b", async () =>
+      order.push("b"),
+    );
+    const closing = manager.closeAll().then(() => order.push("closed"));
+    await expect(manager.openLiveSession("c")).rejects.toMatchObject({
+      code: "OPERATION_CANCELLED",
+    });
+    await Promise.all([first, second, closing]);
+    expect(order).toEqual(["a", "b", "closed"]);
+  });
+
   test("reserves exactly one live session while its connection opens", async () => {
     let resolve!: (connected: boolean) => void;
     const connect = jest.fn(

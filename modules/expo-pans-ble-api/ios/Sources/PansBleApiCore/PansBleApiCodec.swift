@@ -44,7 +44,7 @@ public enum PansBleApiCodec {
   }
 
   public static func validPansServiceData(_ data: Data?) -> Data? {
-    guard let data, data.count >= 2 else { return nil }
+    guard let data, data.count == 2 else { return nil }
     return data
   }
 
