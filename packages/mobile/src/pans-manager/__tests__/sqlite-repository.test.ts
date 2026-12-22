@@ -3,6 +3,28 @@ import { SqlitePansManagerRepository } from "../SqlitePansManagerRepository";
 import { DEFAULT_MANAGED_NETWORK_SETTINGS } from "../types";
 
 describe("SqlitePansManagerRepository contracts", () => {
+  test("imports profile and devices on one transaction handle and propagates a failed write", async () => {
+    const runAsync = jest
+      .fn()
+      .mockResolvedValueOnce({ changes: 1 })
+      .mockRejectedValueOnce(new Error("duplicate transport"));
+    const withExclusiveTransactionAsync = jest.fn(async (task) =>
+      task({ runAsync }),
+    );
+    const repo = new SqlitePansManagerRepository({
+      withExclusiveTransactionAsync,
+    } as unknown as SQLiteDatabase);
+    await expect(
+      repo.importProfile(
+        network("first", "First"),
+        [{ id: "a", transportDeviceId: "radio", createdAt: 1, updatedAt: 1 }],
+        [],
+      ),
+    ).rejects.toThrow("duplicate transport");
+    expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(runAsync).toHaveBeenCalledTimes(2);
+  });
+
   test("saveNetworks uses one transaction and returns rows in input order", async () => {
     const rows = {
       first: networkRow("first", "First"),
@@ -30,6 +52,24 @@ describe("SqlitePansManagerRepository contracts", () => {
     expect(saved.map(({ id }) => id)).toEqual(["second", "first"]);
   });
 
+  test("limits previews in SQL and keeps the full export query separate", async () => {
+    const getAllAsync = jest.fn().mockResolvedValue([]);
+    const repo = new SqlitePansManagerRepository({
+      getAllAsync,
+    } as unknown as SQLiteDatabase);
+    await repo.listPositionLogSamples("s", 50);
+    await repo.listPositionLogSamples("s");
+    expect(getAllAsync).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("ORDER BY sequence DESC LIMIT ?"),
+      ["s", 50],
+    );
+    expect(getAllAsync).toHaveBeenNthCalledWith(
+      2,
+      expect.not.stringContaining("LIMIT"),
+      ["s"],
+    );
+  });
   test("bulk latest snapshots use one query with deterministic ties", async () => {
     const getAllAsync = jest.fn(async () => [
       snapshotRow(2, "a", 10, "newer-id"),

@@ -84,6 +84,10 @@ export function NetworkLogScreen() {
   const errorRef = React.useRef<string | undefined>(undefined);
   const stream = React.useRef<PansPositionStreamService | undefined>(undefined);
   const activeSession = React.useRef<PositionLogSession | undefined>(undefined);
+  const [stopping, setStopping] = React.useState(false);
+  const generation = React.useRef(0);
+  const historyRequest = React.useRef(0);
+  const exportRequest = React.useRef(0);
   const startRequested = React.useRef(false);
   const recentRing = React.useRef<PositionLogSample[]>([]);
   const countersRef = React.useRef<PositionLogIngestionCounters | undefined>(
@@ -129,31 +133,35 @@ export function NetworkLogScreen() {
   React.useEffect(() => {
     let active = true;
     if (network) {
-      void listLogs(network.id).then((next) => {
-        if (active)
-          setSessions(
-            next.sort((left, right) => right.startedAt - left.startedAt),
-          );
-      });
+      void listLogs(network.id)
+        .then((next) => {
+          if (active)
+            setSessions(
+              next.sort((left, right) => right.startedAt - left.startedAt),
+            );
+        })
+        .catch((cause) => {
+          if (active) publishError(displayError(cause));
+        });
     }
     return () => {
       active = false;
     };
-  }, [listLogs, network]);
+  }, [listLogs, network, publishError]);
   React.useEffect(
     () => () => {
+      generation.current++;
+      historyRequest.current++;
+      exportRequest.current++;
       if (publishTimer.current) clearTimeout(publishTimer.current);
       const currentStream = stream.current;
       const session = activeSession.current;
       stream.current = undefined;
       activeSession.current = undefined;
-      void (async () => {
-        try {
-          await currentStream?.stop();
-        } finally {
-          if (session) await stopLog(session.id);
-        }
-      })().catch(() => undefined);
+      void Promise.allSettled([
+        currentStream?.stop(),
+        session && stopLog(session.id),
+      ]);
     },
     [stopLog],
   );
@@ -171,7 +179,11 @@ export function NetworkLogScreen() {
 
   const start = async () => {
     const device = devices.find((item) => item.id === tagId);
-    if (!device || startRequested.current || running) return;
+    if (!device || startRequested.current || running || stopping) return;
+    const token = ++generation.current;
+    historyRequest.current++;
+    exportRequest.current++;
+    setExportText("");
     startRequested.current = true;
     setStarting(true);
     try {
@@ -183,6 +195,10 @@ export function NetworkLogScreen() {
         notes: notes.trim() || undefined,
         metadata: { solver: "dwm1001-internal" },
       });
+      if (token !== generation.current) {
+        await stopLog(session.id);
+        return;
+      }
       activeSession.current = session;
       recentRing.current = [];
       countersRef.current = getCounters(session.id);
@@ -194,7 +210,12 @@ export function NetworkLogScreen() {
         deviceId: device.id,
         transportDeviceId: device.transportDeviceId,
         onSample: (sample) => {
-          if (!sample.position || !activeSession.current) return;
+          if (
+            !sample.position ||
+            activeSession.current !== session ||
+            generation.current !== token
+          )
+            return;
           const currentMarker = markerRef.current.trim();
           const result = ingestSample(
             activeSession.current.id,
@@ -225,11 +246,19 @@ export function NetworkLogScreen() {
           ];
           scheduleSnapshotPublish();
         },
-        onDiagnostic: publishError,
+        onDiagnostic: (message) => {
+          if (token === generation.current) publishError(message);
+        },
+        onDisconnected: (message) => {
+          if (token !== generation.current) return;
+          publishError(message);
+          void stop();
+        },
       });
+      if (token !== generation.current) return;
       setRunning(true);
-      await refreshSessions();
     } catch (startError) {
+      if (token !== generation.current) return;
       const currentStream = stream.current;
       const session = activeSession.current;
       stream.current = undefined;
@@ -241,11 +270,17 @@ export function NetworkLogScreen() {
         session ? stopLog(session.id) : Promise.resolve(),
       ]);
     } finally {
-      startRequested.current = false;
-      setStarting(false);
+      if (token === generation.current) {
+        startRequested.current = false;
+        setStarting(false);
+      }
     }
   };
   const stop = async () => {
+    if (!activeSession.current) return;
+    generation.current++;
+    setStarting(false);
+    setStopping(true);
     const currentStream = stream.current;
     const session = activeSession.current;
     stream.current = undefined;
@@ -269,23 +304,38 @@ export function NetworkLogScreen() {
       await refreshSessions();
     } catch (stopError) {
       publishError(displayError(stopError));
+    } finally {
+      setStopping(false);
     }
   };
   const chooseSession = async (sessionId: string) => {
+    if (running || starting || stopping) return;
+    const request = ++historyRequest.current;
+    exportRequest.current++;
     setSelectedSessionId(sessionId);
-    recentRing.current = (await listSamples(sessionId)).slice(
-      -RECENT_SAMPLE_CAP,
-    );
-    countersRef.current = getCounters(sessionId);
-    publishSnapshots();
     setExportText("");
+    recentRing.current = [];
+    countersRef.current = undefined;
+    publishSnapshots();
+    publishError(undefined);
+    try {
+      const samples = await listSamples(sessionId, RECENT_SAMPLE_CAP);
+      if (request !== historyRequest.current) return;
+      recentRing.current = samples;
+      publishSnapshots();
+    } catch (cause) {
+      if (request === historyRequest.current) publishError(displayError(cause));
+    }
   };
   const generateExport = async () => {
     if (!selectedSessionId) return;
+    const request = ++exportRequest.current;
     try {
-      setExportText(await exportLog(selectedSessionId, exportFormat));
+      const text = await exportLog(selectedSessionId, exportFormat);
+      if (request === exportRequest.current) setExportText(text);
     } catch (exportError) {
-      publishError(displayError(exportError));
+      if (request === exportRequest.current)
+        publishError(displayError(exportError));
     }
   };
 
@@ -351,8 +401,8 @@ export function NetworkLogScreen() {
             ) : (
               <ManagerButton
                 label="Start live log session"
-                loading={starting}
-                isDisabled={!tagId || starting}
+                loading={starting || stopping}
+                isDisabled={!tagId || starting || stopping}
                 onPress={() => void start()}
               />
             )}
@@ -370,6 +420,7 @@ export function NetworkLogScreen() {
           <SectionCard title="Saved sessions">
             <SelectField
               label="Session"
+              disabled={running || starting || stopping}
               value={selectedSessionId}
               onChange={(value) => void chooseSession(value)}
               choices={sessions.map((session) => ({
@@ -382,13 +433,17 @@ export function NetworkLogScreen() {
             <SelectField<ExportFormat>
               label="Export format"
               value={exportFormat}
-              onChange={setExportFormat}
+              onChange={(format) => {
+                exportRequest.current++;
+                setExportText("");
+                setExportFormat(format);
+              }}
               choices={EXPORT_FORMAT_CHOICES}
             />
             <ManagerButton
               label="Generate selectable export"
               variant="outline"
-              isDisabled={!selectedSessionId}
+              isDisabled={!selectedSessionId || starting || stopping || running}
               onPress={() => void generateExport()}
             />
             {exportText ? (

@@ -63,6 +63,30 @@ describe("PansNetworkExportService", () => {
     ]);
   });
 
+  test("re-import preserves local fields and rejects conflicting identities before writing", async () => {
+    const repo = new InMemoryPansManagerRepository();
+    const service = new PansNetworkExportService(repo);
+    const data = exportFixture(2);
+    await repo.saveDevice({
+      ...data.devices[0],
+      nickname: "Local",
+      notes: "Private",
+    });
+    await service.importNetwork(data);
+    expect(await repo.getDevice("device")).toMatchObject({
+      nickname: "Local",
+      notes: "Private",
+    });
+    await expect(
+      service.importNetwork({
+        ...data,
+        network: { ...data.network, name: "Changed" },
+        devices: [{ ...data.devices[0], id: "different" }],
+      }),
+    ).rejects.toThrow("identity");
+    expect((await repo.getNetwork("network"))?.name).toBe("Field");
+  });
+
   test("accepts v1 while removing legacy local device fields", () => {
     const service = new PansNetworkExportService(
       new InMemoryPansManagerRepository(),

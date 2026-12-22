@@ -201,6 +201,19 @@ export class SqlitePansManagerRepository implements PansManagerRepository {
     await migratePansManagerDatabase(this.db);
   }
 
+  async importProfile(
+    network: ManagedNetwork,
+    devices: ManagedDevice[],
+    snapshots: DeviceConfigurationSnapshot[],
+  ): Promise<void> {
+    await this.db.withExclusiveTransactionAsync(async (tx) => {
+      const repo = new SqlitePansManagerRepository(tx);
+      await repo.writeNetwork(network);
+      for (const device of devices) await repo.saveDevice(device);
+      for (const snapshot of snapshots) await repo.saveDeviceSnapshot(snapshot);
+    });
+  }
+
   async listNetworks(): Promise<ManagedNetwork[]> {
     return (
       await this.db.getAllAsync<Row>(
@@ -665,7 +678,15 @@ export class SqlitePansManagerRepository implements PansManagerRepository {
 
   async listPositionLogSamples(
     sessionId: string,
+    limit?: number,
   ): Promise<PositionLogSample[]> {
+    if (limit !== undefined) {
+      const latest = await this.db.getAllAsync<Row>(
+        "SELECT * FROM pans_position_samples WHERE session_id = ? ORDER BY sequence DESC LIMIT ?",
+        [sessionId, Math.max(0, limit)],
+      );
+      return latest.reverse().map(toLogSample);
+    }
     return (
       await this.db.getAllAsync<Row>(
         "SELECT * FROM pans_position_samples WHERE session_id = ? ORDER BY sequence",

@@ -28,6 +28,35 @@ export class InMemoryPansManagerRepository implements PansManagerRepository {
 
   async initialize(): Promise<void> {}
 
+  async importProfile(
+    network: ManagedNetwork,
+    devices: ManagedDevice[],
+    snapshots: DeviceConfigurationSnapshot[],
+  ): Promise<void> {
+    // Prepare every clone before committing any of the imported records.
+    const profile = canonicalNetwork(network, this.networks.get(network.id));
+    const stagedDevices = devices.map((d) =>
+      clone({
+        ...d,
+        createdAt: this.devices.get(d.id)?.createdAt ?? d.createdAt,
+      }),
+    );
+    const stagedSnapshots = new Map<string, DeviceConfigurationSnapshot[]>();
+    for (const snapshot of snapshots) {
+      const id = snapshot.deviceId;
+      const list = stagedSnapshots.get(id) ?? [
+        ...(this.snapshots.get(id) ?? []),
+      ];
+      list.push(clone(snapshot));
+      stagedSnapshots.set(id, list);
+    }
+    for (const list of stagedSnapshots.values())
+      list.sort((a, b) => a.capturedAt - b.capturedAt);
+    this.networks.set(network.id, profile);
+    for (const d of stagedDevices) this.devices.set(d.id, d);
+    for (const [id, list] of stagedSnapshots) this.snapshots.set(id, list);
+  }
+
   async listNetworks(): Promise<ManagedNetwork[]> {
     return sorted(this.networks.values(), (item) => item.name).map(clone);
   }
@@ -254,8 +283,12 @@ export class InMemoryPansManagerRepository implements PansManagerRepository {
 
   async listPositionLogSamples(
     sessionId: string,
+    limit?: number,
   ): Promise<PositionLogSample[]> {
-    return (this.logSamples.get(sessionId) ?? []).map(clone);
+    const rows = this.logSamples.get(sessionId) ?? [];
+    return (
+      limit === undefined ? rows : rows.slice(Math.max(0, rows.length - limit))
+    ).map(clone);
   }
 
   private deletePositionLogs(

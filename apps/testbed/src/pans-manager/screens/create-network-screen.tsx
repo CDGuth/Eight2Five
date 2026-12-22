@@ -55,8 +55,9 @@ export function CreateNetworkScreen() {
     setResult(undefined);
     if (!name.trim()) return setError("Enter a network name.");
     if (duplicateName) return setError("That network name is already in use.");
-    if (parsedPan === undefined) {
-      return setError("Network ID must be between 0 and 65535.");
+    if (duplicatePan) return setError("Another saved network uses this ID.");
+    if (parsedPan === undefined || parsedPan === 0) {
+      return setError("Network ID must be between 1 and 65535.");
     }
     setSaving(true);
     try {

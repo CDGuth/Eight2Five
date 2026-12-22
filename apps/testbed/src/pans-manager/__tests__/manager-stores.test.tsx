@@ -23,6 +23,21 @@ jest.mock("expo-pans-ble-api", () => ({}));
 const device = (id: string, rssi: number): DiscoveredDeviceSnapshot => ({
   transportDeviceId: id,
   rssi,
+  rawDevice: {
+    deviceId: id,
+    rssi,
+    lastSeenMs: 1,
+    presence: {
+      role: "tag",
+      raw: [0, 1],
+      rawOperationModeByte: 0,
+      rawUwbModeBits: 0,
+      initiator: false,
+      bridge: false,
+      errorIndicated: false,
+      changeCounter: 1,
+    },
+  },
   lastSeenAt: 1,
   compatibility: "compatible",
 });

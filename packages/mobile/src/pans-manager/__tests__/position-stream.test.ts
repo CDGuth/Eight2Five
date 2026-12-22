@@ -70,6 +70,44 @@ describe("PansPositionStreamService", () => {
     expect(session.close).toHaveBeenCalledTimes(1);
   });
 
+  test("releases only the matching disconnected session and ignores late events", async () => {
+    let emit!: (event: { deviceId: string; state: "disconnected" }) => void;
+    const remove = jest.fn(),
+      close = jest.fn(),
+      onDisconnected = jest.fn();
+    const service = new PansPositionStreamService({
+      addConnectionStateListener: (listener: typeof emit) => {
+        emit = listener;
+        return { remove };
+      },
+      openLiveSession: async () => ({
+        addLocationDataListener: () => ({ remove: jest.fn() }),
+        readLocationData: async () => ({ distances: [], diagnostics: [] }),
+        subscribeLocationData: async () => true,
+        unsubscribeLocationData: async () => true,
+        close,
+      }),
+    } as never);
+    const start = () =>
+      service.start({
+        deviceId: "tag",
+        transportDeviceId: "AA:BB",
+        onSample: jest.fn(),
+        onDisconnected,
+      });
+    await start();
+    const first = emit;
+    emit({ deviceId: "other", state: "disconnected" });
+    expect(service.isRunning).toBe(true);
+    emit({ deviceId: "aabb", state: "disconnected" });
+    await start();
+    first({ deviceId: "AA:BB", state: "disconnected" });
+    await service.stop();
+    expect(onDisconnected).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
   test("normalizes transport IDs, preserves native metadata, and reports stage counters", async () => {
     jest.useFakeTimers();
     let listener!: (event: PansLocationNotification) => void;

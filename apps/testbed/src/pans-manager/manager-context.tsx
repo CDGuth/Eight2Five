@@ -69,11 +69,13 @@ import {
   useManagedNetworks,
   useManagerSettings,
 } from "./stores/persisted-store";
-import { closePansManagerRuntime } from "./runtime/runtime-lifecycle";
+import {
+  closePansManagerRuntime,
+  trackRuntimeAction,
+} from "./runtime/runtime-lifecycle";
 import { createDefaultPansManagerRuntime } from "./runtime/default-runtime";
 import {
-  autoInspectionRetryDelay,
-  availableDiscoveryTransportIds,
+  useAutoInspection,
   INSPECTION_COOLDOWN_MS,
 } from "./runtime/auto-inspection";
 
@@ -250,7 +252,10 @@ export interface PansManagerContextValue {
   getPositionLogCounters(sessionId: string): PositionLogIngestionCounters;
   stopPositionLog(sessionId: string): Promise<PositionLogSession | undefined>;
   listPositionLogs(networkId: string): Promise<PositionLogSession[]>;
-  listPositionSamples(sessionId: string): Promise<PositionLogSample[]>;
+  listPositionSamples(
+    sessionId: string,
+    limit?: number,
+  ): Promise<PositionLogSample[]>;
   exportPositionLog(sessionId: string, format: "csv" | "json"): Promise<string>;
 }
 
@@ -381,14 +386,6 @@ export function PansManagerProvider({
   );
   const permissionRequestAttemptedRef = React.useRef(false);
   const discoveryGenerationRef = React.useRef(0);
-  const autoInspectedDeviceIdsRef = React.useRef(new Set<string>());
-  const autoInspectionRuntimeGenerationRef = React.useRef(0);
-  const autoInspectionFailureCountRef = React.useRef(new Map<string, number>());
-  const autoInspectionRetryTimersRef = React.useRef(
-    new Map<string, ReturnType<typeof setTimeout>>(),
-  );
-  const [autoInspectionRetryGeneration, setAutoInspectionRetryGeneration] =
-    React.useState(0);
   const inspectionPromisesRef = React.useRef(
     new Map<string, Promise<PansInspectionResult>>(),
   );
@@ -471,7 +468,7 @@ export function PansManagerProvider({
       closePromise ??= closePansManagerRuntime(opened);
       return closePromise;
     };
-    createRuntime({
+    const initializing = createRuntime({
       module: (status) => active && setModuleStatus(status),
       storage: (status) => active && setStorageStatus(status),
     })
@@ -514,7 +511,9 @@ export function PansManagerProvider({
         } catch (error) {
           if (active) {
             setInitializationError(
-              `Saved device snapshots could not be loaded: ${displayError(error)}`,
+              `Saved device snapshots could not be loaded: ${displayError(
+                error,
+              )}`,
             );
           }
           return;
@@ -532,26 +531,11 @@ export function PansManagerProvider({
       });
     return () => {
       active = false;
-      void closeOpenedRuntime();
+      void initializing
+        .then(closeOpenedRuntime)
+        .catch((error) => console.warn("PANS shutdown failed", error));
     };
   }, [createRuntime, persistedStore, runtimeAttempt]);
-
-  React.useEffect(() => {
-    const generation = ++autoInspectionRuntimeGenerationRef.current;
-    const retryTimers = autoInspectionRetryTimersRef.current;
-    autoInspectedDeviceIdsRef.current.clear();
-    autoInspectionFailureCountRef.current.clear();
-    for (const timer of retryTimers.values()) clearTimeout(timer);
-    retryTimers.clear();
-    inspectionPromisesRef.current.clear();
-    inspectionCacheRef.current.clear();
-    return () => {
-      if (autoInspectionRuntimeGenerationRef.current === generation)
-        autoInspectionRuntimeGenerationRef.current += 1;
-      for (const timer of retryTimers.values()) clearTimeout(timer);
-      retryTimers.clear();
-    };
-  }, [runtime]);
 
   React.useEffect(() => {
     if (!runtime) return;
@@ -701,7 +685,11 @@ export function PansManagerProvider({
   }, [runtime]);
 
   const publishDevice = React.useCallback(
-    async (deviceId: string, canonical?: ManagedDevice) => {
+    async (
+      deviceId: string,
+      canonical?: ManagedDevice,
+      profiles = networks,
+    ) => {
       if (!runtime) throw new Error("Manager is not ready.");
       let device = canonical ?? (await runtime.repository.getDevice(deviceId));
       const snapshotPromise =
@@ -714,7 +702,7 @@ export function PansManagerProvider({
       }
       const reconciled = reconcileDeviceCachedProfileMatch(
         device,
-        networks,
+        profiles,
         Date.now(),
       );
       if (reconciled !== device) {
@@ -795,9 +783,12 @@ export function PansManagerProvider({
       if (!runtime) throw new Error("Manager is not ready.");
       const manager = await import("@eight2five/mobile/pans-manager");
       manager.assertNetworkProfilePanId(input.panId);
+      const currentProfiles = await runtime.repository.listNetworks();
+      if (currentProfiles.some((n) => n.panId === input.panId))
+        throw new Error("Another saved network uses this ID.");
       manager.assertUniqueName(
         input.name,
-        networks.map((network) => network.name),
+        currentProfiles.map((network) => network.name),
       );
       const now = Date.now();
       const network: ManagedNetwork = {
@@ -836,12 +827,15 @@ export function PansManagerProvider({
           },
         );
         if (assignment.device)
-          await publishDevice(assignment.device.id, assignment.device);
+          await publishDevice(assignment.device.id, assignment.device, [
+            ...currentProfiles,
+            savedNetwork,
+          ]);
       }
       setSelectedDiscoveryIds(new Set());
       return { network: savedNetwork, configurations };
     },
-    [networks, persistDiscovery, persistedStore, publishDevice, runtime],
+    [persistDiscovery, persistedStore, publishDevice, runtime],
   );
 
   const saveNetwork = React.useCallback(
@@ -1024,71 +1018,10 @@ export function PansManagerProvider({
   );
 
   React.useEffect(() => {
-    if (!runtime) return;
-    const availableTransportIds = availableDiscoveryTransportIds(discoveries);
-    const runtimeGeneration = autoInspectionRuntimeGenerationRef.current;
-    const trackedDeviceIds = new Set([
-      ...autoInspectedDeviceIdsRef.current,
-      ...autoInspectionFailureCountRef.current.keys(),
-      ...autoInspectionRetryTimersRef.current.keys(),
-    ]);
-    for (const deviceId of trackedDeviceIds) {
-      const device = devices.find((item) => item.id === deviceId);
-      if (device && availableTransportIds.has(device.transportDeviceId))
-        continue;
-      autoInspectedDeviceIdsRef.current.delete(deviceId);
-      autoInspectionFailureCountRef.current.delete(deviceId);
-      const retryTimer = autoInspectionRetryTimersRef.current.get(deviceId);
-      if (retryTimer) clearTimeout(retryTimer);
-      autoInspectionRetryTimersRef.current.delete(deviceId);
-    }
-    for (const device of devices) {
-      if (
-        autoInspectedDeviceIdsRef.current.has(device.id) ||
-        autoInspectionRetryTimersRef.current.has(device.id) ||
-        !availableTransportIds.has(device.transportDeviceId)
-      )
-        continue;
-      autoInspectedDeviceIdsRef.current.add(device.id);
-      void inspectDevice(device.id)
-        .then(() => {
-          if (autoInspectionRuntimeGenerationRef.current !== runtimeGeneration)
-            return;
-          autoInspectionFailureCountRef.current.delete(device.id);
-          const retryTimer = autoInspectionRetryTimersRef.current.get(
-            device.id,
-          );
-          if (retryTimer) clearTimeout(retryTimer);
-          autoInspectionRetryTimersRef.current.delete(device.id);
-        })
-        .catch(() => {
-          if (autoInspectionRuntimeGenerationRef.current !== runtimeGeneration)
-            return;
-          autoInspectedDeviceIdsRef.current.delete(device.id);
-          const failureCount =
-            (autoInspectionFailureCountRef.current.get(device.id) ?? 0) + 1;
-          autoInspectionFailureCountRef.current.set(device.id, failureCount);
-          if (autoInspectionRetryTimersRef.current.has(device.id)) return;
-          const delayMs = autoInspectionRetryDelay(failureCount);
-          const timer = setTimeout(() => {
-            if (
-              autoInspectionRuntimeGenerationRef.current !== runtimeGeneration
-            )
-              return;
-            autoInspectionRetryTimersRef.current.delete(device.id);
-            setAutoInspectionRetryGeneration((generation) => generation + 1);
-          }, delayMs);
-          autoInspectionRetryTimersRef.current.set(device.id, timer);
-        });
-    }
-  }, [
-    autoInspectionRetryGeneration,
-    devices,
-    discoveries,
-    inspectDevice,
-    runtime,
-  ]);
-
+    inspectionPromisesRef.current.clear();
+    inspectionCacheRef.current.clear();
+  }, [runtime]);
+  useAutoInspection(runtime, devices, discoveries, inspectDevice);
   const inspectDiagnostics = React.useCallback(
     async (deviceId: string) => {
       if (!runtime) throw new Error("Manager is not ready.");
@@ -1152,16 +1085,12 @@ export function PansManagerProvider({
       if (!runtime) throw new Error("Manager is not ready.");
       const result =
         await runtime.commissioning.migrateNetworkProfilePan(input);
-      if (result.network) {
-        persistedStore.upsertNetwork(result.network);
-        setNetworks((current) => upsertRecord(current, result.network!));
-      }
-      await Promise.all(
-        result.deviceResults.map((item) => publishDevice(item.deviceId)),
-      );
+      // Reconcile against the committed profile, never the pre-migration render.
+      if (result.network || result.deviceResults.length)
+        await refreshPersisted();
       return result;
     },
-    [persistedStore, publishDevice, runtime],
+    [refreshPersisted, runtime],
   );
 
   const disconnectDevice = React.useCallback(
@@ -1296,10 +1225,10 @@ export function PansManagerProvider({
   );
 
   const listPositionSamples = React.useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, limit?: number) => {
       if (!runtime) throw new Error("Manager is not ready.");
       await runtime.logs.flush(sessionId);
-      return await runtime.repository.listPositionLogSamples(sessionId);
+      return await runtime.repository.listPositionLogSamples(sessionId, limit);
     },
     [runtime],
   );
@@ -1433,21 +1362,25 @@ export function PansManagerProvider({
     ],
   );
 
+  const actionRuntimeRef = React.useRef(runtime);
   const actionImplementationsRef = React.useRef(value);
   React.useEffect(() => {
     actionImplementationsRef.current = value;
-  }, [value]);
+    actionRuntimeRef.current = runtime;
+  }, [value, runtime]);
   const [actions] = React.useState<PansActions>(
     () =>
       Object.fromEntries(
         actionKeys.map((key) => [
           key,
           (...args: unknown[]) =>
-            (
-              actionImplementationsRef.current[key] as (
-                ...values: unknown[]
-              ) => unknown
-            )(...args),
+            trackRuntimeAction(actionRuntimeRef.current, () =>
+              (
+                actionImplementationsRef.current[key] as (
+                  ...values: unknown[]
+                ) => unknown
+              )(...args),
+            ),
         ]),
       ) as PansActions,
   );
@@ -1595,25 +1528,6 @@ export {
   useManagedDeviceSnapshots,
   useManagedDeviceSnapshot,
 };
-
-export function usePansBatchAndLogs() {
-  const actions = usePansActions();
-  return React.useMemo(
-    () => ({
-      runBatch: actions.runBatch,
-      startLog: actions.startPositionLog,
-      appendSample: actions.appendPositionSample,
-      ingestSample: actions.ingestPositionSample,
-      getCounters: actions.getPositionLogCounters,
-      stopLog: actions.stopPositionLog,
-      listLogs: actions.listPositionLogs,
-      listSamples: actions.listPositionSamples,
-      exportLog: actions.exportPositionLog,
-      refresh: actions.refreshPersisted,
-    }),
-    [actions],
-  );
-}
 
 export function usePansLiveNetwork() {
   const actions = usePansActions();

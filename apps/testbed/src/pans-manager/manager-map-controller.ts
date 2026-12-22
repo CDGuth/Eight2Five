@@ -1,6 +1,8 @@
 import React from "react";
 import {
   boundsForPoints,
+  clampGridViewportToBounds,
+  unionGridBounds,
   DEFAULT_GRID_VIEWPORT,
   DEFAULT_MANAGED_NETWORK_SETTINGS,
   fitGridBounds,
@@ -24,11 +26,16 @@ import {
 } from "@eight2five/mobile/pans-manager";
 import { useSharedValue, type SharedValue } from "react-native-reanimated";
 
-import { useManagedDevices, useManagedNetworks } from "./manager-context";
+import {
+  useManagedDevices,
+  useManagedNetworks,
+  usePansLiveNetwork,
+} from "./manager-context";
 import { useRepositoryNetworkActions } from "./actions/repository-network-actions";
 import { useDeviceConfigurationActions } from "./actions/device-configuration-actions";
-import { usePositionLogActions } from "./actions/position-log-actions";
 import { displayError } from "./manager-utils";
+
+const STALE_FIX_MESSAGE = "No recent position. Waiting for the next fix.";
 
 export interface PansMapVisibilityOptions {
   anchors: boolean;
@@ -156,7 +163,7 @@ export function usePansMapDataController(
   const { updateNetworkMapSettings } = useRepositoryNetworkActions();
   const { applyConfiguration: applyDeviceConfiguration } =
     useDeviceConfigurationActions();
-  const { createPositionStream, refreshTopology } = usePositionLogActions();
+  const { createPositionStream, refreshTopology } = usePansLiveNetwork();
   const [selectedNetworkIds, setSelectedNetworkIds] = React.useState(
     () => new Set<string>(),
   );
@@ -208,9 +215,20 @@ export function usePansMapDataController(
   const [lastKnownTagPositions, setLastKnownTagPositions] = React.useState<
     Record<string, LastKnownTagPosition>
   >({});
-  const [rangingEdges, setRangingEdges] = React.useState<
-    PansGridObservedEdge[]
-  >([]);
+  const latestDistances = React.useRef<readonly PansDistance[]>([]);
+  const [distances, setDistances] = React.useState<readonly PansDistance[]>([]);
+  const distanceTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const staleTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const clearSampleTimers = React.useCallback(() => {
+    clearTimeout(distanceTimer.current);
+    clearTimeout(staleTimer.current);
+    distanceTimer.current = undefined;
+    latestDistances.current = [];
+  }, []);
   const [topologyCache, setTopologyCache] = React.useState<
     Record<string, ObservedPansTopology>
   >({});
@@ -251,12 +269,13 @@ export function usePansMapDataController(
   React.useEffect(
     () => () => {
       mountedRef.current = false;
+      clearSampleTimers();
       startRequestedRef.current = false;
       const stream = streamRef.current;
       streamRef.current = undefined;
       void stream?.stop();
     },
-    [],
+    [clearSampleTimers],
   );
 
   const selectedNetworks = React.useMemo(
@@ -295,6 +314,36 @@ export function usePansMapDataController(
           })
         : [],
     [devices, selectedNetworks, visibility],
+  );
+  const bounds = React.useMemo(
+    () =>
+      mapAreaMode === "bounded"
+        ? unionGridBounds(selectedAreaBounds)
+        : undefined,
+    [mapAreaMode, selectedAreaBounds],
+  );
+  const view = React.useRef({
+    bounds,
+    gridSize,
+    viewport,
+    lines: visibility.rangingLines,
+  });
+  React.useLayoutEffect(() => {
+    view.current = {
+      bounds,
+      gridSize,
+      viewport,
+      lines: visibility.rangingLines,
+    };
+    if (visibility.rangingLines) setDistances(latestDistances.current);
+  }, [bounds, gridSize, viewport, visibility.rangingLines]);
+  const anchorIndex = React.useMemo(() => indexAnchors(anchors), [anchors]);
+  const rangingEdges = React.useMemo(
+    () =>
+      activeTagId && visibility.rangingLines
+        ? resolveRangingEdges(activeTagId, distances, anchorIndex)
+        : [],
+    [activeTagId, distances, anchorIndex, visibility.rangingLines],
   );
   const trackableTags = React.useMemo(
     () =>
@@ -394,7 +443,8 @@ export function usePansMapDataController(
       if (mountedRef.current) {
         setActiveTagId(undefined);
         setActiveSampleTagId(undefined);
-        setRangingEdges([]);
+        clearSampleTimers();
+        setDistances([]);
         setLastKnownTagPositions(lastKnownRef.current);
         setTrackingStatus("stopped");
       }
@@ -406,7 +456,7 @@ export function usePansMapDataController(
       if (stopPromiseRef.current === operation)
         stopPromiseRef.current = undefined;
     }
-  }, []);
+  }, [clearSampleTimers]);
 
   const startDirectTracking = React.useCallback(async () => {
     if (
@@ -447,17 +497,38 @@ export function usePansMapDataController(
           acceptDirectSample({
             sample,
             device,
-            visibleAnchors: anchors,
             liveTagPosition,
             lastKnownRef,
             onFirstPosition: () => {
+              setTrackingDiagnostic((current) =>
+                current === STALE_FIX_MESSAGE ? undefined : current,
+              );
               activeSampleTagIdRef.current = device.id;
               setActiveSampleTagId(device.id);
               setLastKnownTagPositions(lastKnownRef.current);
             },
             hasLiveSample: () => activeSampleTagIdRef.current === device.id,
-            onEdges: (nextEdges) => {
-              setRangingEdges(nextEdges);
+            onFollow: (position) => {
+              const current = view.current;
+              const next = clampGridViewportToBounds(
+                {
+                  ...current.viewport,
+                  centerXMeters: position.xMeters,
+                  centerYMeters: position.yMeters,
+                },
+                current.gridSize,
+                current.bounds,
+              );
+              camera.centerX.set(next.centerXMeters);
+              camera.centerY.set(next.centerYMeters);
+              // Rebuild paths before reaching the edge of their one-screen overscan.
+              if (
+                Math.abs(next.centerXMeters - current.viewport.centerXMeters) >
+                  (current.gridSize.width * next.metersPerPixel) / 2 ||
+                Math.abs(next.centerYMeters - current.viewport.centerYMeters) >
+                  (current.gridSize.height * next.metersPerPixel) / 2
+              )
+                setViewportState(next);
             },
             onInitialDiagnostic: (message) =>
               setInitialTrackingDiagnostic(
@@ -466,9 +537,30 @@ export function usePansMapDataController(
                 message,
               ),
             follow: followRef,
-            camera,
           });
+          if (sample.distances.length || latestDistances.current.length) {
+            latestDistances.current = sample.distances;
+            if (view.current.lines && !distanceTimer.current) {
+              distanceTimer.current = setTimeout(() => {
+                distanceTimer.current = undefined;
+                if (view.current.lines) setDistances(latestDistances.current);
+              }, 100);
+            }
+          }
           if (sample.position) {
+            clearTimeout(staleTimer.current);
+            staleTimer.current = setTimeout(
+              () => {
+                if (streamRef.current !== stream) return;
+                activeSampleTagIdRef.current = undefined;
+                setActiveSampleTagId(undefined);
+                setLastKnownTagPositions(lastKnownRef.current);
+                setTrackingDiagnostic(STALE_FIX_MESSAGE);
+              },
+              (networks.find((n) => n.id === device.networkId)?.settings
+                .staleDeviceTimeoutMs ??
+                DEFAULT_MANAGED_NETWORK_SETTINGS.staleDeviceTimeoutMs) + 1,
+            );
             mapPositionUpdatesRef.current += 1;
             if (trackingCountersRef.current) {
               trackingCountersRef.current = {
@@ -488,6 +580,11 @@ export function usePansMapDataController(
           if (mountedRef.current && trackingDiagnosticsVisibleRef.current) {
             setTrackingCounters(snapshot);
           }
+        },
+        onDisconnected: (message) => {
+          if (streamRef.current !== stream) return;
+          setTrackingDiagnostic(message);
+          void stopTracking();
         },
         onDiagnostic: (message) => {
           if (streamRef.current === stream) {
@@ -510,13 +607,14 @@ export function usePansMapDataController(
       startRequestedRef.current = false;
     }
   }, [
-    anchors,
+    networks,
     camera,
     devices,
     editingEnabled,
     liveTagPosition,
     createPositionStream,
     selectedDirectTagId,
+    stopTracking,
     trackingStatus,
   ]);
 
@@ -747,7 +845,7 @@ export function usePansMapDataController(
     resetCamera,
     nodes,
     anchors,
-    rangingEdges: visibility.rangingLines ? rangingEdges : [],
+    rangingEdges,
     topologyCache,
     refreshNetworkTopology,
     selectedNodeId,
@@ -886,16 +984,22 @@ export function buildVisibleTagNodes(options: {
   });
 }
 
+function indexAnchors(anchors: readonly PansGridNode[]) {
+  const index = new Map<string, PansGridNode>();
+  for (const anchor of anchors)
+    if (anchor.nodeIdHex) index.set(normalizeNodeId(anchor.nodeIdHex), anchor);
+  return index;
+}
+
 export function resolveRangingEdges(
   tagId: string,
   distances: readonly PansDistance[],
-  visibleAnchors: readonly PansGridNode[],
+  visibleAnchors: readonly PansGridNode[] | Map<string, PansGridNode>,
 ): PansGridObservedEdge[] {
-  const anchorsByNodeId = new Map<string, PansGridNode>();
-  for (const anchor of visibleAnchors) {
-    const nodeId = anchor.nodeIdHex;
-    if (nodeId) anchorsByNodeId.set(normalizeNodeId(nodeId), anchor);
-  }
+  const anchorsByNodeId =
+    visibleAnchors instanceof Map
+      ? visibleAnchors
+      : indexAnchors(visibleAnchors);
   // Grid nodes intentionally use managed IDs; callers may attach a source node ID
   // privately while resolving actual ranging frames.
   const targets = new Set<string>();
@@ -952,15 +1056,14 @@ export function retainOnlyLiveTag(
 function acceptDirectSample(options: {
   sample: PansPositionStreamSample;
   device: ManagedDevice;
-  visibleAnchors: PansGridNode[];
+
   liveTagPosition: SharedValue<GridPoint>;
   lastKnownRef: React.MutableRefObject<Record<string, LastKnownTagPosition>>;
   onFirstPosition(): void;
   hasLiveSample(): boolean;
-  onEdges(edges: PansGridObservedEdge[]): void;
+  onFollow(position: GridPoint): void;
   onInitialDiagnostic(message: string): void;
   follow: React.MutableRefObject<boolean>;
-  camera: PansGridCameraSharedValues;
 }) {
   const { sample, device } = options;
   if (sample.position) {
@@ -976,14 +1079,8 @@ function acceptDirectSample(options: {
       sample.receivedAt,
     );
     if (!options.hasLiveSample()) options.onFirstPosition();
-    if (options.follow.current) {
-      options.camera.centerX.set(position.xMeters);
-      options.camera.centerY.set(position.yMeters);
-    }
+    if (options.follow.current) options.onFollow(position);
   }
-  options.onEdges(
-    resolveRangingEdges(device.id, sample.distances, options.visibleAnchors),
-  );
   const toleratedExtensionMessages = new Set(
     sample.decoderDiagnostics
       .filter((diagnostic) => diagnostic.code === "TRAILING_BYTES")

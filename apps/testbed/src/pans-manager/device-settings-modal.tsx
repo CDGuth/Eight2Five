@@ -58,7 +58,12 @@ export interface DeviceSettingsModalProps {
   onClose(): void;
 }
 
-export function DeviceSettingsModal({
+export function DeviceSettingsModal(props: DeviceSettingsModalProps) {
+  if (!props.isOpen || !props.device) return null;
+  return <DeviceSettingsEditor key={props.device.id} {...props} />;
+}
+
+function DeviceSettingsEditor({
   device,
   discovery,
   isOpen,
@@ -100,6 +105,13 @@ export function DeviceSettingsModal({
   const [profileSelectionDirty, setProfileSelectionDirty] =
     React.useState(false);
   const inspectionAttempted = React.useRef(false);
+  const mounted = React.useRef(true);
+  React.useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const activeDeviceId = React.useRef<string | undefined>(undefined);
 
   React.useEffect(() => {
@@ -118,6 +130,7 @@ export function DeviceSettingsModal({
     if (!isOpen) activeDeviceId.current = undefined;
   }, [isOpen]);
 
+  const { mergeInspection } = draft;
   const deviceId = device?.id;
   React.useEffect(() => {
     if (
@@ -132,7 +145,9 @@ export function DeviceSettingsModal({
       setInspecting(true);
       setInspectionError(undefined);
       inspectDevice(deviceId)
-        .then(draft.mergeInspection)
+        .then((result) => {
+          if (mounted.current) mergeInspection(result);
+        })
         .catch((cause) => {
           if (activeDeviceId.current === deviceId)
             setInspectionError(displayError(cause));
@@ -145,7 +160,7 @@ export function DeviceSettingsModal({
       cancelAnimationFrame(frame);
       if (!inspectionStarted) inspectionAttempted.current = false;
     };
-  }, [available, deviceId, draft.mergeInspection, inspectDevice, isOpen]);
+  }, [available, deviceId, mergeInspection, inspectDevice, isOpen]);
 
   const update = draft.updateField;
   const updatePosition = draft.updatePosition;
@@ -285,6 +300,7 @@ export function DeviceSettingsModal({
               device.id,
               hardwareChanges,
             );
+            if (!mounted.current) return;
             setConfigurationResult(result);
             draft.applySaveResult(result);
             if (result.error)
@@ -295,6 +311,7 @@ export function DeviceSettingsModal({
             failures.push(`Hardware: ${displayError(cause)}`);
           }
       }
+      if (!mounted.current) return;
       if (wantsUnassign) {
         setSelectedProfileNetworkId(baselineProfileNetworkId);
         setProfileSelectionDirty(false);
@@ -352,10 +369,11 @@ export function DeviceSettingsModal({
     try {
       if (!available) {
         await deleteOfflineDevice(device.id);
-        onClose();
+        if (mounted.current) onClose();
         return;
       }
       const result = await unassignOnlineDevice(device.id);
+      if (!mounted.current) return;
       setConfigurationResult(result);
       if (result.error) {
         setError(result.error.message);

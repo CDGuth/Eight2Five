@@ -416,6 +416,7 @@ export function SelectField<T extends string>({
 }
 
 export function SwitchField({
+  testID,
   label,
   description,
   value,
@@ -424,6 +425,7 @@ export function SwitchField({
 }: {
   label: string;
   description?: string;
+  testID?: string;
   value: boolean;
   onChange(value: boolean): void;
   disabled?: boolean;
@@ -450,6 +452,9 @@ export function SwitchField({
         ) : null}
       </VStack>
       <Switch
+        testID={testID}
+        accessibilityLabel={label}
+        accessibilityHint={description}
         value={value}
         onValueChange={onChange}
         disabled={disabled}

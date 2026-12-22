@@ -177,14 +177,14 @@ export const AvailabilitySettingsSection = React.memo(
           keyboardType="decimal-pad"
         />
         <SwitchField
-          label="Auto-connect"
+          label="Auto-connect (inactive)"
+          disabled
           value={autoConnect}
           onChange={(value) => setField("autoConnect", value)}
         />
         <SettingHelp title="Stale timeout">
           Number of seconds without a discovery advertisement before the app
-          marks a device offline. Auto-connect controls app behavior only and
-          does not change PANS hardware.
+          marks a device offline. The saved auto-connect option is inactive.
         </SettingHelp>
       </SectionCard>
     );
@@ -252,20 +252,22 @@ export const DeviceDefaultsSettingsSection = React.memo(
           Location-data mode chooses positions, anchor distances, or both.
         </SettingHelp>
         <TextField
-          label="Retention (days)"
+          label="Retention (days, inactive)"
+          editable={false}
           value={form.positionLogRetentionDays}
           onChangeText={(value) => setField("positionLogRetentionDays", value)}
           keyboardType="number-pad"
         />
         <TextField
-          label="Maximum samples"
+          label="Maximum samples (inactive)"
+          editable={false}
           value={form.positionLogMaxSamples}
           onChangeText={(value) => setField("positionLogMaxSamples", value)}
           keyboardType="number-pad"
         />
         <SettingHelp title="Position log defaults">
-          Retention days and maximum samples limit app-side log storage. They do
-          not change hardware or its update rate.
+          Automatic log deletion is inactive. These saved limits are reserved
+          for future use.
         </SettingHelp>
       </SectionCard>
     );

@@ -19,28 +19,6 @@ jest.mock("expo-clipboard", () => ({
   setStringAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock("react-native-view-shot", () => ({
-  captureRef: jest.fn().mockResolvedValue("mock-base64"),
-}));
-
-const mockToastShow = jest.fn();
-(globalThis as any).__TESTBED_TOAST_SHOW__ = mockToastShow;
-
-jest.mock("@eight2five/ui/components/toast", () => {
-  const React = require("react");
-  const { View, Text } = require("react-native");
-
-  return {
-    Toast: ({ children, ...props }: any) =>
-      React.createElement(View, props, children),
-    ToastTitle: ({ children, ...props }: any) =>
-      React.createElement(Text, props, children),
-    ToastDescription: ({ children, ...props }: any) =>
-      React.createElement(Text, props, children),
-    useToast: () => ({ show: mockToastShow }),
-  };
-});
-
 jest.mock(
   "@shopify/react-native-skia",
   () => {
@@ -85,32 +63,6 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock("victory-native", () => {
-  const React = require("react");
-  const { View } = require("react-native");
-
-  return {
-    CartesianChart: ({ children, data, yKeys = [] }: any) => {
-      const points = yKeys.reduce((acc: any, key: string) => {
-        acc[key] = data.map((datum: any, index: number) => ({
-          x: index,
-          y: datum[key],
-          xValue: datum.val,
-          yValue: datum[key],
-        }));
-        return acc;
-      }, {});
-      return React.createElement(
-        View,
-        { testID: "victory-cartesian-chart" },
-        typeof children === "function" ? children({ points }) : children,
-      );
-    },
-    Line: (props: any) =>
-      React.createElement(View, { testID: "victory-line", ...props }),
-  };
-});
-
 jest.mock("react-native-safe-area-context", () => {
   const SafeAreaView = ({ children }: any) => children;
   const SafeAreaProvider = ({ children }: any) => children;
@@ -149,5 +101,4 @@ afterEach(() => {
   jest.clearAllTimers();
   jest.useRealTimers();
   jest.clearAllMocks();
-  mockToastShow.mockClear();
 });

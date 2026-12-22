@@ -13,17 +13,25 @@ export interface DiscoveryStatusSnapshot {
 
 type Listener = () => void;
 
-const shallowEqual = (left: object, right: object) => {
+// Discovery snapshots are plain records with nested presence bytes. Compare
+// the cloned payload as well as telemetry so unchanged rows retain identity.
+function equalSnapshot(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object")
+    return false;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
     keys.every(
       (key) =>
-        (left as Record<string, unknown>)[key] ===
-        (right as Record<string, unknown>)[key],
+        Object.hasOwn(right, key) &&
+        equalSnapshot(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+        ),
     )
   );
-};
+}
 
 export class PansDiscoveryStore {
   private listeners = new Set<Listener>();
@@ -49,7 +57,7 @@ export class PansDiscoveryStore {
     const list = incoming.map((device) => {
       const previous = this.devices.get(device.transportDeviceId);
       const stable =
-        previous && shallowEqual(previous, device) ? previous : device;
+        previous && equalSnapshot(previous, device) ? previous : device;
       devices.set(stable.transportDeviceId, stable);
       return stable;
     });
@@ -65,7 +73,7 @@ export class PansDiscoveryStore {
 
   updateStatus(patch: Partial<DiscoveryStatusSnapshot>) {
     const next = { ...this.status, ...patch };
-    if (shallowEqual(this.status, next)) return;
+    if (equalSnapshot(this.status, next)) return;
     this.status = next;
     this.publish();
   }

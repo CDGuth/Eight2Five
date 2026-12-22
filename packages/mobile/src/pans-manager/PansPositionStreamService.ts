@@ -25,6 +25,7 @@ export interface StartPansPositionStreamOptions {
   deviceId: string;
   transportDeviceId: string;
   onSample(sample: PansPositionStreamSample): void;
+  onDisconnected?(reason: string): void;
   onDiagnostic?(message: string): void;
   onCounters?(counters: Readonly<PansPositionStreamCounters>): void;
 }
@@ -36,6 +37,7 @@ export const POSITION_STREAM_COUNTER_PUBLICATION_INTERVAL_MS = 250;
 interface ActivePositionStream {
   token: symbol;
   session: PansLiveSession;
+  connection?: { remove(): void };
   subscription: { remove(): void };
   options: StartPansPositionStreamOptions;
   counters: PansPositionStreamCounters;
@@ -89,6 +91,21 @@ export class PansPositionStreamService {
           counters,
         };
         this.active = active;
+        active.connection = this.sessions.addConnectionStateListener?.(
+          (event) => {
+            if (
+              event.state !== "disconnected" ||
+              normalizeTransportDeviceId(event.deviceId) !==
+                normalizeTransportDeviceId(options.transportDeviceId)
+            )
+              return;
+            void this.runLifecycle(async () => {
+              if (this.active?.token !== token) return;
+              await this.stopActive();
+              options.onDisconnected?.(event.reason || "Device disconnected.");
+            });
+          },
+        );
         this.publishCounters(active);
 
         if (session.requestMtu) {
@@ -195,6 +212,11 @@ export class PansPositionStreamService {
     if (!active) return;
     this.publishCounters(active);
     this.active = undefined;
+    try {
+      active.connection?.remove();
+    } catch (error) {
+      active.options.onDiagnostic?.(normalizeManagerError(error).message);
+    }
     try {
       active.subscription.remove();
     } catch (error) {

@@ -54,11 +54,12 @@ final class PansBleApiCodecTests: XCTestCase {
     XCTAssertNil(PansBleApiCodec.decodePresence(Data()))
     XCTAssertNil(PansBleApiCodec.decodePresence(Data([0x9a])))
 
+    XCTAssertNil(PansBleApiCodec.validPansServiceData(Data([0x9a, 0x07, 0xff])))
     let extracted = PansBleApiCodec.extractPansServiceData([
-      PansBleApiConstants.pansServiceUuid.uppercased(): Data([0x9a, 0x07, 0xff]),
+      PansBleApiConstants.pansServiceUuid.uppercased(): Data([0x9a, 0x07]),
     ])
 
-    XCTAssertEqual(extracted, Data([0x9a, 0x07, 0xff]))
+    XCTAssertEqual(extracted, Data([0x9a, 0x07]))
   }
 
   func testPresenceDecoderMatchesCurrentNativeEventContract() throws {

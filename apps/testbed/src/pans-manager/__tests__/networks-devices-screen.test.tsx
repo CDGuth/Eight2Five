@@ -84,6 +84,34 @@ describe("NetworksDevicesScreen", () => {
     await act(async () => tree.unmount());
   });
 
+  test("opens setup and network tools from the primary tab", async () => {
+    const network = savedNetwork();
+    const { runtime } = createRuntime({ networks: [network] });
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        toolbarHarness(
+          <PansManagerProvider createRuntime={async () => runtime}>
+            <NetworksDevicesScreen />
+          </PansManagerProvider>,
+        ),
+      );
+    });
+    act(() => {
+      pressTestId(tree, "create-profile");
+      pressTestId(tree, "import-profile");
+      pressTestId(tree, `section-toggle-network:${network.id}`);
+    });
+    act(() => pressTestId(tree, `network-Logs-${network.id}`));
+    expect(mockPush).toHaveBeenCalledWith("/networks/new");
+    expect(mockPush).toHaveBeenCalledWith("/import");
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/networks/[networkId]/log",
+      params: { networkId: network.id },
+    });
+    await act(async () => tree.unmount());
+  });
+
   test("handles sustained discovery updates without a maximum-depth warning", async () => {
     const harness = createRuntime();
     const consoleError = jest.spyOn(console, "error").mockImplementation();

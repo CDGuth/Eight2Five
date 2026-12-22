@@ -2,7 +2,7 @@ import React from "react";
 import { Heading } from "@eight2five/ui/components/heading";
 import { HStack } from "@eight2five/ui/components/hstack";
 import { Input, InputField } from "@eight2five/ui/components/input";
-import { Switch } from "@eight2five/ui/components/switch";
+import { SwitchField } from "../manager-ui";
 import { Text } from "@eight2five/ui/components/text";
 import { VStack } from "@eight2five/ui/components/vstack";
 import {
@@ -93,27 +93,16 @@ export function OptionalSwitch({
   onChange(value: boolean): void;
   disabled?: boolean;
 }) {
-  const theme = useEight2FiveTheme();
-  return (
-    <HStack
-      className="min-h-11 items-center justify-between"
-      style={{ gap: 16 }}
-    >
-      <FieldLabel>{label}</FieldLabel>
-      {value === undefined ? (
-        <Text selectable size="sm" style={{ color: theme.textMuted }}>
-          Unavailable
-        </Text>
-      ) : (
-        <Switch
-          value={value}
-          disabled={disabled}
-          onValueChange={onChange}
-          trackColor={{ false: theme.surfaceStrong, true: theme.accent }}
-        />
-      )}
-    </HStack>
-  );
+  if (value !== undefined)
+    return (
+      <SwitchField
+        label={label}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+  return <ReadOnlyRow label={label} value="Unavailable" />;
 }
 
 export function FieldLabel({ children }: { children: React.ReactNode }) {

@@ -80,15 +80,15 @@ export function DeviceDiagnosticsScreen() {
         />
         <KeyValue
           label="Initiator"
-          value={advertisement?.presence?.initiator ? "Yes" : "No"}
+          value={formatFlag(advertisement?.presence?.initiator)}
         />
         <KeyValue
           label="Bridge"
-          value={advertisement?.presence?.bridge ? "Yes" : "No"}
+          value={formatFlag(advertisement?.presence?.bridge)}
         />
         <KeyValue
           label="Error indicated"
-          value={advertisement?.presence?.errorIndicated ? "Yes" : "No"}
+          value={formatFlag(advertisement?.presence?.errorIndicated)}
         />
         <KeyValue
           label="Change counter"
@@ -356,4 +356,8 @@ function formatHex(value: number, width = 0): string {
 
 function formatOptionalHex(value: number | undefined, width = 0): string {
   return value === undefined ? "Unavailable" : formatHex(value, width);
+}
+
+function formatFlag(value: boolean | undefined) {
+  return value === undefined ? "Unavailable" : value ? "Yes" : "No";
 }

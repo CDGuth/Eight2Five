@@ -2,7 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Settings2 } from "lucide-react-native";
-import { useAnimatedReaction, runOnJS } from "react-native-reanimated";
+
 import {
   formatMapDistance,
   PansNetworkGrid,
@@ -56,35 +56,34 @@ export function ManagerMapScreen({
     : undefined;
   const livePosition = selectedNode?.livePosition;
 
-  const [livePositionText, setLivePositionText] = React.useState<string>();
-
-  const updateLivePositionText = React.useCallback(
-    (point: { xMeters: number; yMeters: number } | null) => {
-      if (!point) {
-        setLivePositionText(undefined);
-        return;
-      }
-      setLivePositionText(
-        `X ${formatMapDistance(point.xMeters, controller.mapUnits)} · Y ${formatMapDistance(point.yMeters, controller.mapUnits)}`,
+  const [liveLabel, setLiveLabel] = React.useState<{
+    id: string;
+    text: string;
+  }>();
+  const selectedId = selectedNode?.id;
+  const units = controller.mapUnits;
+  React.useEffect(() => {
+    if (!livePosition || !selectedId) return;
+    const refresh = () => {
+      const point = livePosition.value;
+      const text = `X ${formatMapDistance(point.xMeters, units)} · Y ${formatMapDistance(point.yMeters, units)}`;
+      setLiveLabel((previous) =>
+        previous?.id === selectedId && previous.text === text
+          ? previous
+          : { id: selectedId, text },
       );
-    },
-    [controller.mapUnits],
-  );
-
-  useAnimatedReaction(
-    () => {
-      if (!livePosition) return null;
-      return {
-        xMeters: livePosition.value.xMeters,
-        yMeters: livePosition.value.yMeters,
-      };
-    },
-    (current) => {
-      runOnJS(updateLivePositionText)(current);
-    },
-  );
-
-  const displayPositionText = livePositionText ?? selectedPositionText;
+    };
+    const first = setTimeout(refresh, 0);
+    const timer = setInterval(refresh, 200);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [livePosition, selectedId, units]);
+  const displayPositionText =
+    livePosition && liveLabel && liveLabel.id === selectedId
+      ? liveLabel.text
+      : selectedPositionText;
 
   const nodeById = React.useMemo(
     () => new Map(controller.nodes.map((node) => [node.id, node])),
