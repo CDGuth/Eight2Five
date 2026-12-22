@@ -26,10 +26,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Read Swift version
+        id: swift
+        run: |
+          version=$(cat .swift-version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Setup Swift
         uses: swift-actions/setup-swift@v3
         with:
-          swift-version: "6.3.3"
+          swift-version: ${{ steps.swift.outputs.version }}
           skip-verify-signature: true
 
       - name: Install dependencies
