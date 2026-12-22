@@ -283,8 +283,12 @@ export class InMemoryPansManagerRepository implements PansManagerRepository {
 
   async listPositionLogSamples(
     sessionId: string,
+    limit?: number,
   ): Promise<PositionLogSample[]> {
-    return (this.logSamples.get(sessionId) ?? []).map(clone);
+    const rows = this.logSamples.get(sessionId) ?? [];
+    return (
+      limit === undefined ? rows : rows.slice(Math.max(0, rows.length - limit))
+    ).map(clone);
   }
 
   private deletePositionLogs(

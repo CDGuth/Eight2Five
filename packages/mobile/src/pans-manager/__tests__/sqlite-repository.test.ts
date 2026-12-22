@@ -52,6 +52,24 @@ describe("SqlitePansManagerRepository contracts", () => {
     expect(saved.map(({ id }) => id)).toEqual(["second", "first"]);
   });
 
+  test("limits previews in SQL and keeps the full export query separate", async () => {
+    const getAllAsync = jest.fn().mockResolvedValue([]);
+    const repo = new SqlitePansManagerRepository({
+      getAllAsync,
+    } as unknown as SQLiteDatabase);
+    await repo.listPositionLogSamples("s", 50);
+    await repo.listPositionLogSamples("s");
+    expect(getAllAsync).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("ORDER BY sequence DESC LIMIT ?"),
+      ["s", 50],
+    );
+    expect(getAllAsync).toHaveBeenNthCalledWith(
+      2,
+      expect.not.stringContaining("LIMIT"),
+      ["s"],
+    );
+  });
   test("bulk latest snapshots use one query with deterministic ties", async () => {
     const getAllAsync = jest.fn(async () => [
       snapshotRow(2, "a", 10, "newer-id"),

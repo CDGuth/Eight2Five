@@ -253,7 +253,10 @@ export interface PansManagerContextValue {
   getPositionLogCounters(sessionId: string): PositionLogIngestionCounters;
   stopPositionLog(sessionId: string): Promise<PositionLogSession | undefined>;
   listPositionLogs(networkId: string): Promise<PositionLogSession[]>;
-  listPositionSamples(sessionId: string): Promise<PositionLogSample[]>;
+  listPositionSamples(
+    sessionId: string,
+    limit?: number,
+  ): Promise<PositionLogSample[]>;
   exportPositionLog(sessionId: string, format: "csv" | "json"): Promise<string>;
 }
 
@@ -1309,10 +1312,10 @@ export function PansManagerProvider({
   );
 
   const listPositionSamples = React.useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, limit?: number) => {
       if (!runtime) throw new Error("Manager is not ready.");
       await runtime.logs.flush(sessionId);
-      return await runtime.repository.listPositionLogSamples(sessionId);
+      return await runtime.repository.listPositionLogSamples(sessionId, limit);
     },
     [runtime],
   );
@@ -1612,25 +1615,6 @@ export {
   useManagedDeviceSnapshots,
   useManagedDeviceSnapshot,
 };
-
-export function usePansBatchAndLogs() {
-  const actions = usePansActions();
-  return React.useMemo(
-    () => ({
-      runBatch: actions.runBatch,
-      startLog: actions.startPositionLog,
-      appendSample: actions.appendPositionSample,
-      ingestSample: actions.ingestPositionSample,
-      getCounters: actions.getPositionLogCounters,
-      stopLog: actions.stopPositionLog,
-      listLogs: actions.listPositionLogs,
-      listSamples: actions.listPositionSamples,
-      exportLog: actions.exportPositionLog,
-      refresh: actions.refreshPersisted,
-    }),
-    [actions],
-  );
-}
 
 export function usePansLiveNetwork() {
   const actions = usePansActions();

@@ -63,5 +63,8 @@ export interface PansManagerRepository {
   getPositionLogSession(id: string): Promise<PositionLogSession | undefined>;
   listPositionLogSessions(): Promise<PositionLogSession[]>;
   appendPositionLogSamples(samples: PositionLogSample[]): Promise<void>;
-  listPositionLogSamples(sessionId: string): Promise<PositionLogSample[]>;
+  listPositionLogSamples(
+    sessionId: string,
+    limit?: number,
+  ): Promise<PositionLogSample[]>;
 }
