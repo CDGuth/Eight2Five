@@ -43,14 +43,9 @@ import type {
 import {
   assertNetworkProfilePanId,
   assertUniqueName,
-  reconcileDeviceCachedProfileMatch,
 } from "@eight2five/mobile/pans-manager";
 
-import {
-  createManagerId,
-  deviceFromDiscovery,
-  displayError,
-} from "./manager-utils";
+import { displayError } from "./manager-utils";
 import {
   DiscoveryStoreContext,
   PansDiscoveryStore,
@@ -79,6 +74,17 @@ import {
   INSPECTION_COOLDOWN_MS,
 } from "./runtime/auto-inspection";
 
+import { useManagerDiscovery } from "./runtime/use-manager-discovery";
+import { useCommissioning } from "./runtime/use-commissioning";
+import {
+  usePersistedState,
+  managerSettingsWithDefaults,
+  loadLatestDeviceSnapshots,
+  reconcileCachedProfileMatches,
+  removeRecordKey,
+  mergeRecords,
+  upsertRecord,
+} from "./runtime/persisted-state";
 export type ManagerStepStatus = "checking" | "opening" | "ready" | "error";
 
 export interface ManagerPermissionStatus {
@@ -358,34 +364,46 @@ export function PansManagerProvider({
     React.useState<string>();
   const [runtime, setRuntime] = React.useState<PansManagerRuntime>();
   const [runtimeAttempt, setRuntimeAttempt] = React.useState(0);
-  const [permission, setPermission] = React.useState<ManagerPermissionStatus>();
-  const [networks, setNetworks] = React.useState<ManagedNetwork[]>([]);
-  const [devices, setDevices] = React.useState<ManagedDevice[]>([]);
-  const [deviceSnapshots, setDeviceSnapshots] = React.useState<
-    Record<string, DeviceConfigurationSnapshot>
-  >({});
-  const [managerSettings, setManagerSettings] =
-    React.useState<PansManagerSettings>();
-  const [discoveries, setDiscoveries] = React.useState<
-    DiscoveredDeviceSnapshot[]
-  >([]);
-  const [isScanning, setIsScanning] = React.useState(false);
-  const [discoveryState, setDiscoveryState] =
-    React.useState<PansDiscoveryState>("idle");
-  const [desiredScanning, setDesiredScanning] = React.useState(true);
-  const [discoveryError, setDiscoveryError] = React.useState<string>();
-  const [discoveryDiagnostics, setDiscoveryDiagnostics] =
-    React.useState<PansDiscoveryDiagnostics>();
-  const [selectedDiscoveryIds, setSelectedDiscoveryIds] = React.useState(
-    () => new Set<string>(),
+  const {
+    permission,
+    setPermission,
+    discoveries,
+    isScanning,
+    discoveryState,
+    desiredScanning,
+    discoveryError,
+    discoveryDiagnostics,
+    setDiscoveryDiagnostics,
+    selectedDiscoveryIds,
+    setSelectedDiscoveryIds,
+    startDiscovery,
+    stopDiscovery,
+    clearDiscovery,
+  } = useManagerDiscovery(runtime, appState, discoveryStore);
+  const persisted = usePersistedState(runtime, persistedStore);
+  const {
+    networks,
+    setNetworks,
+    devices,
+    setDevices,
+    deviceSnapshots,
+    setDeviceSnapshots,
+    managerSettings,
+    setManagerSettings,
+    refreshPersisted,
+    publishDevice,
+    persistDiscovery,
+  } = persisted;
+  const clearSelection = React.useCallback(
+    () => setSelectedDiscoveryIds(new Set()),
+    [setSelectedDiscoveryIds],
   );
-  const desiredScanningRef = React.useRef(true);
-  const appIsActiveRef = React.useRef(
-    appState.currentState !== "background" &&
-      appState.currentState !== "inactive",
-  );
-  const permissionRequestAttemptedRef = React.useRef(false);
-  const discoveryGenerationRef = React.useRef(0);
+  const {
+    assignDiscoveries,
+    createNetwork,
+    assignDeviceToNetworkProfile,
+    migrateNetworkProfilePan,
+  } = useCommissioning(runtime, discoveries, clearSelection, persisted);
   const inspectionPromisesRef = React.useRef(
     new Map<string, Promise<PansInspectionResult>>(),
   );
@@ -396,32 +414,6 @@ export function PansManagerProvider({
     >(),
   );
 
-  React.useEffect(() => {
-    discoveryStore.setList(discoveries);
-  }, [discoveries, discoveryStore]);
-  React.useEffect(() => {
-    discoveryStore.updateStatus({
-      isScanning,
-      state: discoveryState,
-      desiredScanning,
-      error: discoveryError,
-    });
-  }, [
-    desiredScanning,
-    discoveryError,
-    discoveryState,
-    discoveryStore,
-    isScanning,
-  ]);
-  React.useEffect(() => {
-    persistedStore.replace({
-      networks,
-      devices,
-      snapshots: deviceSnapshots,
-      settings: managerSettings,
-    });
-  }, [deviceSnapshots, devices, managerSettings, networks, persistedStore]);
-
   const retryInitialization = React.useCallback(() => {
     setInitialization("initializing");
     setInitializationError(undefined);
@@ -429,35 +421,6 @@ export function PansManagerProvider({
     setStorageStatus("checking");
     setRuntimeAttempt((attempt) => attempt + 1);
   }, []);
-
-  const refreshPersisted = React.useCallback(async () => {
-    if (!runtime) return;
-    const [nextNetworks, storedDevices, savedSettings] = await Promise.all([
-      runtime.repository.listNetworks(),
-      runtime.repository.listDevices(),
-      runtime.repository.getSettings(),
-    ]);
-    const nextDevices = await reconcileCachedProfileMatches(
-      runtime.repository,
-      nextNetworks,
-      storedDevices,
-    );
-    const snapshots = await loadLatestDeviceSnapshots(
-      runtime.repository,
-      nextDevices,
-    );
-    const settings = managerSettingsWithDefaults(savedSettings);
-    persistedStore.replace({
-      networks: nextNetworks,
-      devices: nextDevices,
-      snapshots,
-      settings,
-    });
-    setNetworks(nextNetworks);
-    setDevices(nextDevices);
-    setDeviceSnapshots(snapshots);
-    setManagerSettings(settings);
-  }, [persistedStore, runtime]);
 
   React.useEffect(() => {
     let active = true;
@@ -535,309 +498,17 @@ export function PansManagerProvider({
         .then(closeOpenedRuntime)
         .catch((error) => console.warn("PANS shutdown failed", error));
     };
-  }, [createRuntime, persistedStore, runtimeAttempt]);
-
-  React.useEffect(() => {
-    if (!runtime) return;
-    const subscription = runtime.discovery.subscribe((next) => {
-      setDiscoveries(next);
-      setIsScanning(runtime.discovery.isScanning);
-    });
-    const errorSubscription = runtime.discovery.subscribeErrors((error) => {
-      setDiscoveryError(displayError(error));
-      setIsScanning(runtime.discovery.isScanning);
-    });
-    const diagnosticsSubscription = runtime.discovery.subscribeDiagnostics(
-      (diagnostics) => {
-        setDiscoveryDiagnostics(diagnostics);
-        setIsScanning(runtime.discovery.isScanning);
-      },
-    );
-    const stateSubscription = runtime.discovery.subscribeState((state) => {
-      setDiscoveryState(state);
-      setIsScanning(state === "scanning");
-    });
-    return () => {
-      subscription.remove();
-      errorSubscription.remove();
-      diagnosticsSubscription.remove();
-      stateSubscription.remove();
-    };
-  }, [runtime]);
-
-  const reconcileDiscovery = React.useCallback(
-    async (allowPermissionRequest: boolean) => {
-      if (!runtime) return;
-      const generation = ++discoveryGenerationRef.current;
-      const isCurrent = () =>
-        generation === discoveryGenerationRef.current &&
-        desiredScanningRef.current &&
-        appIsActiveRef.current;
-
-      if (!desiredScanningRef.current || !appIsActiveRef.current) {
-        if (runtime.discovery.state !== "idle") setDiscoveryState("stopping");
-        await runtime.discovery.stop();
-        if (generation === discoveryGenerationRef.current) {
-          setDiscoveryState("idle");
-          setIsScanning(false);
-        }
-        return;
-      }
-
-      setDiscoveryError(undefined);
-      try {
-        let status = runtime.discovery.getPermissionStatus();
-        setPermission(status);
-        if (
-          !permissionsGranted(status) &&
-          allowPermissionRequest &&
-          shouldRequestPermissions(status) &&
-          !permissionRequestAttemptedRef.current
-        ) {
-          permissionRequestAttemptedRef.current = true;
-          setDiscoveryState("starting");
-          status = await runtime.discovery.requestPermissions();
-          if (!isCurrent()) return;
-          setPermission(status);
-        }
-        if (!permissionsGranted(status)) {
-          setDiscoveryState("idle");
-          setIsScanning(false);
-          setDiscoveryError(permissionFailureMessage(status));
-          return;
-        }
-        if (!isCurrent()) return;
-        setDiscoveryState("starting");
-        await runtime.discovery.start();
-        if (!isCurrent()) {
-          setDiscoveryState("stopping");
-          await runtime.discovery.stop();
-          if (generation === discoveryGenerationRef.current)
-            setDiscoveryState("idle");
-          return;
-        }
-        setDiscoveryState("scanning");
-        setIsScanning(true);
-      } catch (error) {
-        if (generation !== discoveryGenerationRef.current) return;
-        setDiscoveryError(displayError(error));
-        setDiscoveryState("error");
-        setIsScanning(false);
-      }
-    },
-    [runtime],
-  );
-
-  const startDiscovery = React.useCallback(async () => {
-    desiredScanningRef.current = true;
-    setDesiredScanning(true);
-    await reconcileDiscovery(true);
-  }, [reconcileDiscovery]);
-
-  const stopDiscovery = React.useCallback(async () => {
-    desiredScanningRef.current = false;
-    setDesiredScanning(false);
-    discoveryGenerationRef.current += 1;
-    if (!runtime) return;
-    if (runtime.discovery.state !== "idle") setDiscoveryState("stopping");
-    await runtime.discovery.stop();
-    setDiscoveryState("idle");
-    setIsScanning(false);
-  }, [runtime]);
-
-  React.useEffect(() => {
-    if (!runtime) return;
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (active) return reconcileDiscovery(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [reconcileDiscovery, runtime]);
-
-  React.useEffect(() => {
-    const subscription = appState.addEventListener("change", (nextState) => {
-      appIsActiveRef.current = nextState === "active";
-      if (nextState === "active") {
-        const status = runtime?.discovery.getPermissionStatus();
-        if (status) setPermission(status);
-        if (desiredScanningRef.current) void reconcileDiscovery(false);
-        return;
-      }
-      discoveryGenerationRef.current += 1;
-      if (!runtime) return;
-      if (runtime.discovery.state !== "idle") setDiscoveryState("stopping");
-      void Promise.resolve(runtime.discovery.stop()).finally(() => {
-        if (!appIsActiveRef.current) {
-          setDiscoveryState("idle");
-          setIsScanning(false);
-        }
-      });
-    });
-    return () => subscription.remove();
-  }, [appState, reconcileDiscovery, runtime]);
-
-  const clearDiscovery = React.useCallback(() => {
-    runtime?.discovery.clear();
-    setDiscoveries([]);
-    setSelectedDiscoveryIds(new Set());
-  }, [runtime]);
-
-  const publishDevice = React.useCallback(
-    async (
-      deviceId: string,
-      canonical?: ManagedDevice,
-      profiles = networks,
-    ) => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      let device = canonical ?? (await runtime.repository.getDevice(deviceId));
-      const snapshotPromise =
-        runtime.repository.getLatestDeviceSnapshot(deviceId);
-      if (!device) {
-        persistedStore.removeDevice(deviceId);
-        setDevices((current) => current.filter((item) => item.id !== deviceId));
-        setDeviceSnapshots((current) => removeRecordKey(current, deviceId));
-        return;
-      }
-      const reconciled = reconcileDeviceCachedProfileMatch(
-        device,
-        profiles,
-        Date.now(),
-      );
-      if (reconciled !== device) {
-        device = reconciled.networkId
-          ? await runtime.repository.associateDevice({
-              networkId: reconciled.networkId,
-              deviceId,
-              associatedAt: reconciled.updatedAt,
-            })
-          : device.networkId
-            ? await runtime.repository.dissociateDevice(
-                device.networkId,
-                deviceId,
-                reconciled.updatedAt,
-              )
-            : reconciled;
-      }
-      const snapshot = await snapshotPromise;
-      persistedStore.upsertDeviceWithSnapshot(device, snapshot);
-      setDevices((current) => upsertRecord(current, device));
-      setDeviceSnapshots((current) =>
-        snapshot
-          ? { ...current, [deviceId]: snapshot }
-          : removeRecordKey(current, deviceId),
-      );
-    },
-    [networks, persistedStore, runtime],
-  );
-
-  const persistDiscovery = React.useCallback(
-    async (discovery: DiscoveredDeviceSnapshot) => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      const existing = devices.find(
-        (item) => item.transportDeviceId === discovery.transportDeviceId,
-      );
-      const device = deviceFromDiscovery(discovery, existing);
-      const saved = await runtime.repository.saveDevice(device);
-      persistedStore.upsertDevice(saved);
-      setDevices((current) => upsertRecord(current, saved));
-      return saved;
-    },
-    [devices, persistedStore, runtime],
-  );
-
-  const assignDiscoveries = React.useCallback(
-    async (networkId: string, ids: string[]) => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      for (const id of ids) {
-        const discovery = discoveries.find(
-          (item) => item.transportDeviceId === id,
-        );
-        if (!discovery) continue;
-        const device = await persistDiscovery(discovery);
-        const assignment =
-          await runtime.commissioning.assignDeviceToNetworkProfile({
-            deviceId: device.id,
-            targetNetworkId: networkId,
-          });
-        if (assignment.device)
-          await publishDevice(assignment.device.id, assignment.device);
-        if (assignment.network) {
-          persistedStore.upsertNetwork(assignment.network);
-          setNetworks((current) => upsertRecord(current, assignment.network!));
-        }
-        if (assignment.outcome !== "assigned") {
-          throw new Error(
-            assignment.error?.message ?? "Network profile assignment failed.",
-          );
-        }
-      }
-      setSelectedDiscoveryIds(new Set());
-    },
-    [discoveries, persistDiscovery, persistedStore, publishDevice, runtime],
-  );
-
-  const createNetwork = React.useCallback(
-    async (input: NetworkCreationInput): Promise<NetworkCreationResult> => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      const manager = await import("@eight2five/mobile/pans-manager");
-      manager.assertNetworkProfilePanId(input.panId);
-      const currentProfiles = await runtime.repository.listNetworks();
-      if (currentProfiles.some((n) => n.panId === input.panId))
-        throw new Error("Another saved network uses this ID.");
-      manager.assertUniqueName(
-        input.name,
-        currentProfiles.map((network) => network.name),
-      );
-      const now = Date.now();
-      const network: ManagedNetwork = {
-        id: createManagerId("network"),
-        name: input.name.trim(),
-        panId: input.panId,
-        settings: manager.DEFAULT_MANAGED_NETWORK_SETTINGS,
-        ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
-        createdAt: now,
-        updatedAt: now,
-        lastOpenedAt: now,
-      };
-      // Persist the profile before touching hardware so partial commissioning is recoverable.
-      const savedNetwork = await runtime.repository.saveNetwork(network);
-      persistedStore.upsertNetwork(savedNetwork);
-      setNetworks((current) => upsertRecord(current, savedNetwork));
-      const configurations: PansConfigurationResult[] = [];
-      for (const discovery of input.discoveries) {
-        const device = await persistDiscovery(discovery);
-        const assignment =
-          await runtime.commissioning.assignDeviceToNetworkProfile({
-            deviceId: device.id,
-            targetNetworkId: network.id,
-          });
-        configurations.push(
-          assignment.configuration ?? {
-            deviceId: device.id,
-            transportDeviceId: device.transportDeviceId,
-            outcome: "failure",
-            writes: [],
-            warnings: [],
-            error: assignment.error ?? {
-              code: "UNKNOWN",
-              message: "Network profile assignment failed.",
-            },
-          },
-        );
-        if (assignment.device)
-          await publishDevice(assignment.device.id, assignment.device, [
-            ...currentProfiles,
-            savedNetwork,
-          ]);
-      }
-      setSelectedDiscoveryIds(new Set());
-      return { network: savedNetwork, configurations };
-    },
-    [persistDiscovery, persistedStore, publishDevice, runtime],
-  );
-
+  }, [
+    createRuntime,
+    persistedStore,
+    runtimeAttempt,
+    setNetworks,
+    setDevices,
+    setManagerSettings,
+    setPermission,
+    setDiscoveryDiagnostics,
+    setDeviceSnapshots,
+  ]);
   const saveNetwork = React.useCallback(
     async (network: ManagedNetwork) => {
       if (!runtime) throw new Error("Manager is not ready.");
@@ -863,7 +534,7 @@ export function PansManagerProvider({
       persistedStore.upsertNetwork(saved);
       setNetworks((current) => upsertRecord(current, saved));
     },
-    [networks, persistedStore, runtime],
+    [networks, persistedStore, runtime, setNetworks],
   );
 
   const updateNetworkMapSettings = React.useCallback(
@@ -888,7 +559,7 @@ export function PansManagerProvider({
       persistedStore.upsertNetworks(saved);
       setNetworks((current) => mergeRecords(current, saved));
     },
-    [networks, persistedStore, runtime],
+    [networks, persistedStore, runtime, setNetworks],
   );
 
   const saveNetworkLocalDetails = React.useCallback(
@@ -915,7 +586,7 @@ export function PansManagerProvider({
       setNetworks((current) => upsertRecord(current, canonical));
       return canonical;
     },
-    [networks, persistedStore, runtime],
+    [networks, persistedStore, runtime, setNetworks],
   );
 
   const deleteNetwork = React.useCallback(
@@ -934,7 +605,7 @@ export function PansManagerProvider({
       setNetworks((current) => current.filter((item) => item.id !== networkId));
       setDevices((current) => mergeRecords(current, affectedDevices));
     },
-    [devices, persistedStore, runtime],
+    [devices, persistedStore, runtime, setDevices, setNetworks],
   );
 
   const deleteOfflineDevice = React.useCallback(
@@ -957,7 +628,7 @@ export function PansManagerProvider({
       setDevices((current) => current.filter((item) => item.id !== deviceId));
       setDeviceSnapshots((current) => removeRecordKey(current, deviceId));
     },
-    [discoveries, persistedStore, runtime],
+    [discoveries, persistedStore, runtime, setDevices, setDeviceSnapshots],
   );
 
   const unassignOnlineDevice = React.useCallback(
@@ -1064,35 +735,6 @@ export function PansManagerProvider({
     [publishDevice, runtime],
   );
 
-  const assignDeviceToNetworkProfile = React.useCallback(
-    async (input: AssignDeviceToNetworkProfileInput) => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      const result =
-        await runtime.commissioning.assignDeviceToNetworkProfile(input);
-      if (result.device) await publishDevice(result.device.id, result.device);
-      else await publishDevice(input.deviceId);
-      if (result.network) {
-        persistedStore.upsertNetwork(result.network);
-        setNetworks((current) => upsertRecord(current, result.network!));
-      }
-      return result;
-    },
-    [persistedStore, publishDevice, runtime],
-  );
-
-  const migrateNetworkProfilePan = React.useCallback(
-    async (input: MigrateNetworkProfilePanInput) => {
-      if (!runtime) throw new Error("Manager is not ready.");
-      const result =
-        await runtime.commissioning.migrateNetworkProfilePan(input);
-      // Reconcile against the committed profile, never the pre-migration render.
-      if (result.network || result.deviceResults.length)
-        await refreshPersisted();
-      return result;
-    },
-    [refreshPersisted, runtime],
-  );
-
   const disconnectDevice = React.useCallback(
     async (deviceId: string) => {
       if (!runtime) return;
@@ -1137,7 +779,7 @@ export function PansManagerProvider({
       persistedStore.upsertSettings(saved);
       setManagerSettings(saved);
     },
-    [persistedStore, runtime],
+    [persistedStore, runtime, setManagerSettings],
   );
 
   const refreshTopology = React.useCallback(
@@ -1307,6 +949,7 @@ export function PansManagerProvider({
       exportPositionLog,
     }),
     [
+      setSelectedDiscoveryIds,
       initialization,
       moduleStatus,
       storageStatus,
@@ -1538,121 +1181,4 @@ export function usePansLiveNetwork() {
     }),
     [actions],
   );
-}
-
-function permissionsGranted(status: ManagerPermissionStatus): boolean {
-  return (
-    status.bluetooth === "granted" &&
-    (!status.location || status.location === "granted") &&
-    (!status.bluetoothState || status.bluetoothState === "enabled") &&
-    (!status.locationServices || status.locationServices === "enabled")
-  );
-}
-
-function permissionFailureMessage(status: ManagerPermissionStatus): string {
-  if (status.bluetoothState === "disabled") {
-    return "Enable Bluetooth before starting discovery.";
-  }
-  if (status.locationServices === "disabled") {
-    return "Enable Location services before starting discovery.";
-  }
-  if (status.location && status.location !== "granted") {
-    return "Precise location permission is required to receive PANS scan results.";
-  }
-  return "Nearby Devices permission is required to discover PANS devices.";
-}
-
-function shouldRequestPermissions(status: ManagerPermissionStatus): boolean {
-  if (status.canAskAgain === false) return false;
-  return (
-    status.bluetooth === "undetermined" ||
-    status.bluetooth === "denied" ||
-    status.location === "undetermined" ||
-    status.location === "denied"
-  );
-}
-
-function managerSettingsWithDefaults(
-  settings: Partial<PansManagerSettings> | undefined,
-): PansManagerSettings {
-  const compatible = { ...(settings ?? {}) } as Partial<PansManagerSettings> &
-    Record<string, unknown>;
-  delete compatible.discoveryScanDurationMs;
-  return {
-    discoveryStaleAfterMs: 10_000,
-    connectionTimeoutMs: 10_000,
-    positionLogMemoryCap: 1_000,
-    positionLogFlushSize: 100,
-    discoveryRssiCutoff: -75,
-    ...compatible,
-  };
-}
-
-async function loadLatestDeviceSnapshots(
-  repository: PansManagerRepository,
-  devices: ManagedDevice[],
-): Promise<Record<string, DeviceConfigurationSnapshot>> {
-  const snapshots = await repository.getLatestDeviceSnapshots(
-    devices.map((device) => device.id),
-  );
-  return Object.fromEntries(
-    Object.entries(snapshots).filter(
-      (entry): entry is [string, DeviceConfigurationSnapshot] =>
-        entry[1] !== undefined,
-    ),
-  );
-}
-
-async function reconcileCachedProfileMatches(
-  repository: PansManagerRepository,
-  networks: ManagedNetwork[],
-  devices: ManagedDevice[],
-): Promise<ManagedDevice[]> {
-  const updatedAt = Date.now();
-  const reconciled = await Promise.all(
-    devices.map(async (device) => {
-      const next = reconcileDeviceCachedProfileMatch(
-        device,
-        networks,
-        updatedAt,
-      );
-      if (next === device) return device;
-      if (next.networkId) {
-        return await repository.associateDevice({
-          networkId: next.networkId,
-          deviceId: device.id,
-          associatedAt: updatedAt,
-        });
-      } else if (device.networkId) {
-        return await repository.dissociateDevice(
-          device.networkId,
-          device.id,
-          updatedAt,
-        );
-      }
-      return next;
-    }),
-  );
-  return reconciled;
-}
-
-function upsertRecord<T extends { id: string }>(records: T[], record: T): T[] {
-  const index = records.findIndex((item) => item.id === record.id);
-  return index < 0
-    ? [...records, record]
-    : records.map((item, itemIndex) => (itemIndex === index ? record : item));
-}
-
-function mergeRecords<T extends { id: string }>(
-  records: T[],
-  incoming: T[],
-): T[] {
-  return incoming.reduce(upsertRecord, records);
-}
-
-function removeRecordKey<T>(record: Record<string, T>, id: string) {
-  if (!(id in record)) return record;
-  const next = { ...record };
-  delete next[id];
-  return next;
 }

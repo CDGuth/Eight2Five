@@ -835,55 +835,167 @@ describe("PansManagerProvider", () => {
     }
   });
 
-  it("reconciles migrated devices using the committed profile PAN", async () => {
-    const profile = {
-      id: "profile",
-      name: "network",
-      panId: 1,
-      settings: DEFAULT_MANAGED_NETWORK_SETTINGS,
-      createdAt: 1,
-      updatedAt: 1,
-    };
-    const device = {
-      id: "device",
-      networkId: profile.id,
-      transportDeviceId: "radio",
-      createdAt: 1,
-      updatedAt: 1,
-      lastKnownConfig: {
-        role: "anchor" as const,
-        panId: 1,
-        initiatorEnabled: true,
-        ledEnabled: true,
-        firmwareUpdateEnabled: false,
-        uwbMode: "active" as const,
-      },
-    };
+  it("publishes verified membership against the newly saved profile", async () => {
     const runtime = createRuntimeValue();
-    runtime.repository.listNetworks = jest.fn(async () => [{ ...profile }]);
-    runtime.repository.listDevices = jest.fn(async () => [device]);
-    runtime.repository.getDevice = jest.fn(async () => device);
+    let manager!: ReturnType<typeof usePansManager>;
+    function Probe() {
+      const value = usePansManager();
+      React.useEffect(() => {
+        manager = value;
+      }, [value]);
+      return null;
+    }
+    runtime.repository.saveNetwork = jest.fn(async (network) => network);
+    runtime.repository.saveDevice = jest.fn(async (device) => device);
     runtime.repository.dissociateDevice = jest.fn();
-    runtime.commissioning.migrateNetworkProfilePan = jest.fn(async () => {
-      profile.panId = 2;
-      device.lastKnownConfig.panId = 2;
-      return { network: profile, deviceResults: [{ deviceId: "device" }] };
-    }) as unknown as PansManagerRuntime["commissioning"]["migrateNetworkProfilePan"];
+    runtime.commissioning.assignDeviceToNetworkProfile = jest.fn(
+      async ({ deviceId, targetNetworkId }) => ({
+        outcome: "assigned",
+        device: {
+          id: deviceId,
+          networkId: targetNetworkId,
+          transportDeviceId: "radio",
+          lastKnownConfig: { panId: 42 },
+        },
+        configuration: { outcome: "success" },
+      }),
+    ) as unknown as PansManagerRuntime["commissioning"]["assignDeviceToNetworkProfile"];
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
       tree = TestRenderer.create(
         <PansManagerProvider createRuntime={async () => runtime}>
-          <CommissioningHarness />
+          <Probe />
         </PansManagerProvider>,
       );
     });
     await act(async () => {
-      await tree.root.findByProps({ testID: "migrate-pan" }).props.onPress();
+      await manager.createNetwork({
+        name: " Field ",
+        panId: 42,
+        notes: " local ",
+        discoveries: [
+          {
+            transportDeviceId: "radio",
+            lastSeenAt: 1,
+            compatibility: "compatible",
+            rssi: -50,
+          },
+        ],
+      });
     });
+    expect(manager.networks[0]).toMatchObject({
+      name: "Field",
+      notes: "local",
+    });
+    expect(manager.devices[0].networkId).toBe(manager.networks[0].id);
     expect(runtime.repository.dissociateDevice).not.toHaveBeenCalled();
-    expect(runtime.repository.listNetworks).toHaveBeenCalledTimes(2);
     await act(async () => tree.unmount());
   });
+
+  it("waits for an outstanding settings save before closing storage on unmount", async () => {
+    const runtime = createRuntimeValue();
+    const pending = createDeferred<void>();
+    runtime.repository.saveSettings = jest.fn(async (settings) => {
+      await pending.promise;
+      return settings;
+    });
+    let save!: ReturnType<typeof usePansActions>["saveManagerSettings"];
+    function Probe() {
+      const actions = usePansActions();
+      React.useEffect(() => {
+        save = actions.saveManagerSettings;
+      }, [actions]);
+      return null;
+    }
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <PansManagerProvider createRuntime={async () => runtime}>
+          <Probe />
+        </PansManagerProvider>,
+      );
+    });
+    const work = save({
+      discoveryRssiCutoff: -65,
+      discoveryStaleAfterMs: 10000,
+      connectionTimeoutMs: 10000,
+      positionLogMemoryCap: 1000,
+      positionLogFlushSize: 100,
+    });
+    await act(async () => tree.unmount());
+    expect(runtime.closeStorage).not.toHaveBeenCalled();
+    pending.resolve();
+    await act(async () => {
+      await work;
+    });
+    await flushPromises();
+    expect(runtime.closeStorage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])(
+    "reconciles against the committed PAN (detached on retry: %s)",
+    async (detached) => {
+      const profile = {
+        id: "profile",
+        name: "network",
+        panId: 1,
+        settings: DEFAULT_MANAGED_NETWORK_SETTINGS,
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const device = {
+        id: "device",
+        networkId: profile.id,
+        transportDeviceId: "radio",
+        createdAt: 1,
+        updatedAt: 1,
+        lastKnownConfig: {
+          role: "anchor" as const,
+          panId: 1,
+          initiatorEnabled: true,
+          ledEnabled: true,
+          firmwareUpdateEnabled: false,
+          uwbMode: "active" as const,
+        },
+      };
+      const runtime = createRuntimeValue();
+      runtime.repository.listNetworks = jest.fn(async () => [{ ...profile }]);
+      runtime.repository.listDevices = jest.fn(async () => [
+        detached && profile.panId === 2
+          ? { ...device, networkId: undefined }
+          : device,
+      ]);
+      runtime.repository.associateDevice = jest.fn(async () => device);
+      runtime.repository.getDevice = jest.fn(async () => device);
+      runtime.repository.dissociateDevice = jest.fn();
+      runtime.commissioning.migrateNetworkProfilePan = jest.fn(async () => {
+        profile.panId = 2;
+        device.lastKnownConfig.panId = 2;
+        return { network: profile, deviceResults: [{ deviceId: "device" }] };
+      }) as unknown as PansManagerRuntime["commissioning"]["migrateNetworkProfilePan"];
+      let tree!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        tree = TestRenderer.create(
+          <PansManagerProvider createRuntime={async () => runtime}>
+            <CommissioningHarness />
+          </PansManagerProvider>,
+        );
+      });
+      await act(async () => {
+        await tree.root.findByProps({ testID: "migrate-pan" }).props.onPress();
+      });
+      expect(runtime.repository.dissociateDevice).not.toHaveBeenCalled();
+      if (detached)
+        expect(runtime.repository.associateDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            deviceId: device.id,
+            networkId: profile.id,
+          }),
+        );
+      expect(runtime.repository.listNetworks).toHaveBeenCalledTimes(2);
+      await act(async () => tree.unmount());
+    },
+  );
 
   it("exposes commissioning operations and refreshes persisted state", async () => {
     const assignDeviceToNetworkProfile = jest.fn().mockResolvedValue({
