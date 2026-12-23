@@ -10,6 +10,7 @@ import {
   type PansManagerRepository,
 } from "@eight2five/mobile/pans-manager";
 import { Spinner } from "@eight2five/ui/components/spinner";
+import * as signal from "../rssi-signal";
 
 import {
   PansManagerProvider,
@@ -110,6 +111,51 @@ describe("NetworksDevicesScreen", () => {
       params: { networkId: network.id },
     });
     await act(async () => tree.unmount());
+  });
+
+  test("mounts missing hardware values only when discovery details expand", async () => {
+    const harness = createRuntime({ discoveries: [discovery("new")] });
+    const tree = await renderNetworkScreen(harness);
+    expect(findText(tree, "Node ID")).toBeUndefined();
+    await act(async () => {
+      pressTestId(tree, "device-toggle-discovery:new");
+    });
+    expect(expansionState(tree, "device-toggle-discovery:new")).toBe(true);
+    expect(findText(tree, "Node ID")).toBeTruthy();
+    expect(findText(tree, "Unavailable")).toBeTruthy();
+    expect(findText(tree, "—")).toBeTruthy();
+    expect(harness.inspectAndCache).not.toHaveBeenCalled();
+    await act(async () => tree.unmount());
+  });
+
+  test("rerenders only the changed discovery row", async () => {
+    const first = discovery("a", { rssi: -60 });
+    const second = discovery("b", { rssi: -68 });
+    const harness = createRuntime({ discoveries: [first, second] });
+    const tree = await renderNetworkScreen(harness);
+    // Each row chooses its signal icon during render, even while collapsed.
+    const renders = jest.spyOn(signal, "getRssiSignalIcon");
+    const label = (id: string) =>
+      tree.root.findByProps({ testID: "device-toggle-discovery:" + id }).props
+        .accessibilityLabel;
+    try {
+      expect(label("a")).toContain("RSSI -60 dBm");
+      expect(label("b")).toContain("RSSI -68 dBm");
+      await act(async () => {
+        harness.emitDiscoveries([
+          { ...first, rssi: -55, lastSeenAt: 20 },
+          { ...second },
+        ]);
+        await flushPromises();
+      });
+      expect(label("a")).toContain("RSSI -55 dBm");
+      expect(label("b")).toContain("RSSI -68 dBm");
+      expect(renders).toHaveBeenCalledWith(-55, false);
+      expect(renders).not.toHaveBeenCalledWith(-68, false);
+    } finally {
+      renders.mockRestore();
+      await act(async () => tree.unmount());
+    }
   });
 
   test("handles sustained discovery updates without a maximum-depth warning", async () => {

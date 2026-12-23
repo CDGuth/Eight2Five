@@ -198,9 +198,47 @@ describe("manager map tracking diagnostics", () => {
     );
     await act(async () => tree.unmount());
   });
+  test("cancels without writing and saves only the edited anchor position", async () => {
+    let controller!: PansMapDataController;
+    mockManager = {
+      networks: [network("n", 0x1234)],
+      devices: [anchor("a", "n", { xMeters: 1, yMeters: 2 })],
+      applyDeviceConfiguration: jest
+        .fn()
+        .mockResolvedValue({ outcome: "success" }),
+    };
+    function Harness() {
+      controller = usePansMapDataController();
+      return null;
+    }
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(React.createElement(Harness));
+    });
+    act(() => {
+      controller.setEditingEnabled(true);
+      controller.setSelectedAnchorId("a");
+    });
+    const point = { xMeters: 3, yMeters: 4 };
+    act(() => controller.setPendingAnchorCoordinate(point));
+    expect(controller.pendingAnchorEdit?.zMeters).toBe(2);
+    act(() => controller.cancelPendingAnchorEdit());
+    expect(controller.pendingAnchorEdit).toBeUndefined();
+    expect(mockManager.applyDeviceConfiguration).not.toHaveBeenCalled();
+    act(() => controller.setPendingAnchorCoordinate(point));
+    await act(async () => controller.savePendingAnchorEdit(2, 90));
+    expect(mockManager.applyDeviceConfiguration).toHaveBeenCalledWith("a", {
+      position: { ...point, zMeters: 2, quality: 90 },
+    });
+    expect(controller.pendingAnchorEdit).toBeUndefined();
+    await act(async () => tree.unmount());
+  });
 
   test("keeps exact map totals in refs and publishes React snapshots only while visible", async () => {
     let controller!: PansMapDataController;
+    jest.useFakeTimers({
+      doNotFake: ["nextTick", "queueMicrotask", "setImmediate"],
+    });
     let streamOptions!: StartPansPositionStreamOptions;
     const stream = {
       start: jest.fn(async (options: StartPansPositionStreamOptions) => {
@@ -213,7 +251,7 @@ describe("manager map tracking diagnostics", () => {
     mockManager = {
       networks: [selectedNetwork],
       devices: [tag("tag", selectedNetwork.id)],
-      createPositionStream: jest.fn(() => stream),
+      createPositionStream: jest.fn(() => ({ ...stream })),
       saveNetwork: jest.fn(),
       applyDeviceConfiguration: jest.fn(),
       refreshTopology: jest.fn(),
@@ -273,13 +311,67 @@ describe("manager map tracking diagnostics", () => {
       controller.setFollow(true);
     });
     act(() => streamOptions.onSample(positionSample(10000)));
+    act(() => controller.setFollow(false));
+    act(() => streamOptions.onSample(positionSample(20000)));
     expect(controller.viewport.centerXMeters).toBe(10000);
     await act(async () => {
       streamOptions.onDisconnected?.("lost");
     });
     expect(controller.trackingStatus).toBe("stopped");
     expect(controller.trackingDiagnostic).toBe("lost");
+    expect(jest.getTimerCount()).toBe(0);
+    const previous = streamOptions;
+    selectedNetwork.settings = {
+      ...selectedNetwork.settings,
+      mapAreaMode: "bounded",
+      coordinateBounds: {
+        ...selectedNetwork.settings.coordinateBounds,
+        minXMeters: -10,
+        maxXMeters: 10,
+        minYMeters: -10,
+        maxYMeters: 10,
+      },
+    };
+    mockManager.networks = [{ ...selectedNetwork }];
+    mockManager.devices = [
+      ...mockManager.devices,
+      {
+        ...anchor("a", selectedNetwork.id, { xMeters: 1, yMeters: 2 }),
+        nodeIdHex: "00AB",
+      },
+    ];
+    act(() => {
+      controller.setFollow(true);
+      controller.setVisibility("rangingLines", true);
+      controller.setVisibility("offline", true);
+    });
+    await act(async () => controller.startDirectTracking());
+    act(() => {
+      previous.onDisconnected?.("old");
+      previous.onSample(positionSample(30000));
+    });
+    expect(controller.trackingStatus).toBe("running");
+    expect(controller.viewport.centerXMeters).toBe(10000);
+    act(() => streamOptions.onSample(positionSample(40000)));
+    act(() =>
+      streamOptions.onSample({
+        ...positionSample(40000),
+        distances: [
+          { nodeId: 171, anchorKey: "00AB", distanceMeters: 2, quality: 90 },
+        ],
+      }),
+    );
+    expect(controller.viewport.centerXMeters).toBeLessThanOrEqual(10);
+    expect(controller.rangingEdges).toHaveLength(0);
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(controller.rangingEdges).toHaveLength(1);
+    act(() => controller.setVisibility("anchors", false));
+    expect(controller.rangingEdges).toHaveLength(0);
     await act(async () => tree.unmount());
+    expect(jest.getTimerCount()).toBe(0);
+    jest.useRealTimers();
   });
 });
 

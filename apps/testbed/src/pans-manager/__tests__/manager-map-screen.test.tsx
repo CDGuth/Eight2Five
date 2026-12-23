@@ -125,6 +125,7 @@ describe("ManagerMapScreen", () => {
     const anchorSwitch = tree.root
       .findAllByType(Switch)
       .find((item) => item.props.testID === "map-switch-anchors");
+    expect(anchorSwitch?.props.accessibilityLabel).toBe("Anchors");
     act(() => anchorSwitch?.props.onValueChange(false));
     expect(mockController.setVisibility).toHaveBeenCalledWith("anchors", false);
     expect(
@@ -191,6 +192,38 @@ describe("ManagerMapScreen", () => {
       "network",
       "network-2",
     ]);
+    await act(async () => tree.unmount());
+  });
+
+  test("retains custom meter spacing across unit changes and locks tag selection during tracking", async () => {
+    mockController.grid = {
+      ...mockController.grid,
+      fixedIntervalMeters: 2.375,
+    };
+    mockController.trackingStatus = "running";
+    const tree = await renderScreen();
+    act(() =>
+      tree.root
+        .findByProps({ testID: "manager-map-settings-button" })
+        .props.onPress(),
+    );
+    const select = (id: string) =>
+      tree.root
+        .findAllByType(SelectField)
+        .find((field) => field.props.testID === id)!.props;
+    expect(select("map-direct-tag-select").disabled).toBe(true);
+    for (const units of ["imperial", "metric"] as const) {
+      act(() => select("map-units-select").onChange(units));
+      expect(mockController.setMapUnits).toHaveBeenLastCalledWith(units);
+      mockController.mapUnits = units;
+      await act(async () => tree.update(mapScreenElement()));
+      const grid = select("map-grid-interval-select");
+      expect(grid.value).toBe("2.375");
+      expect(grid.choices).toContainEqual(
+        expect.objectContaining({ value: "2.375" }),
+      );
+    }
+    expect(mockController.setGrid).not.toHaveBeenCalled();
     await act(async () => tree.unmount());
   });
 
