@@ -11,10 +11,15 @@ describe("manager map source architecture", () => {
     resolve(root, "components/manager-map-settings-modal.tsx"),
     "utf8",
   );
-  const controller = readFileSync(
-    resolve(root, "manager-map-controller.ts"),
-    "utf8",
-  );
+  const controller = [
+    "manager-map-controller.ts",
+    "map-nodes.ts",
+    "hooks/use-map-camera.ts",
+    "hooks/use-map-tracking.ts",
+    "hooks/use-anchor-editing.ts",
+  ]
+    .map((file) => readFileSync(resolve(root, file), "utf8"))
+    .join("\n");
 
   test("keeps the map full-flex and free from the legacy card layout", () => {
     expect(screen).toContain('testID="manager-map-screen"');
