@@ -7,10 +7,17 @@ describe("manager map source architecture", () => {
     resolve(root, "screens/manager-map-screen.tsx"),
     "utf8",
   );
-  const modal = readFileSync(
-    resolve(root, "components/manager-map-settings-modal.tsx"),
-    "utf8",
-  );
+  const modal = [
+    "manager-map-settings-modal",
+    "map-settings/display",
+    "map-settings/controls",
+    "map-settings/anchor-editing",
+    "map-settings/tracking",
+  ]
+    .map((file) =>
+      readFileSync(resolve(root, "components", file + ".tsx"), "utf8"),
+    )
+    .join("\n");
   const controller = [
     "manager-map-controller.ts",
     "map-nodes.ts",
