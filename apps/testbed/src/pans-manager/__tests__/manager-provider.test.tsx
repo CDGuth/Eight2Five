@@ -90,6 +90,26 @@ describe("PansManagerProvider", () => {
     await act(async () => tree.unmount());
   });
 
+  it("ignores permission granted after shutdown", async () => {
+    const permission = createDeferred<{ bluetooth: "granted" }>();
+    const runtime = makeRuntime({
+      requestPermissions: jest.fn(() => permission.promise),
+    });
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <PansManagerProvider createRuntime={async () => runtime}>
+          <ProviderHarness />
+        </PansManagerProvider>,
+      );
+    });
+    expect(runtime.discovery.requestPermissions).toHaveBeenCalledTimes(1);
+    await act(async () => tree.unmount());
+    await act(async () => permission.resolve({ bluetooth: "granted" }));
+    expect(runtime.discovery.start).not.toHaveBeenCalled();
+    expect(runtime.closeStorage).toHaveBeenCalledTimes(1);
+  });
+
   it("requests permission once, auto-starts, and allows immediate stop/start", async () => {
     let permissionGranted = false;
     const requestPermissions = jest.fn().mockImplementation(async () => {
