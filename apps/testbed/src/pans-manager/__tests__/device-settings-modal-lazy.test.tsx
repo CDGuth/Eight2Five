@@ -47,6 +47,79 @@ describe("DeviceSettingsModal lazy behavior", () => {
     });
   });
 
+  test.each(["success", "failure"])(
+    "isolates a late device A unassignment %s while B is busy",
+    async (outcome) => {
+      const onClose = jest.fn();
+      const unassignOnlineDevice = jest.fn();
+      const pending = () => {
+        let finish!: (value: unknown) => void;
+        let fail!: (error: Error) => void;
+        const promise = new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        });
+        return { promise, finish, fail };
+      };
+      const first = pending();
+      const second = pending();
+      unassignOnlineDevice
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      mockUsePansActions.mockReturnValue({
+        inspectDevice,
+        unassignOnlineDevice,
+      });
+      const editor = (id: string, isOpen = true) => (
+        <DeviceSettingsModal
+          device={{
+            ...device,
+            id,
+            lastKnownConfig: { ...device.lastKnownConfig!, label: id },
+          }}
+          isOpen={isOpen}
+          available
+          onClose={onClose}
+        />
+      );
+      let tree!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        tree = TestRenderer.create(editor("A"));
+      });
+      const button = (action: string) =>
+        tree.root.findByProps({ testID: action + "-device-destructive-action" })
+          .props;
+      act(() => button("request").onPress());
+      expect(unassignOnlineDevice).not.toHaveBeenCalled();
+      act(() => button("confirm").onPress());
+      expect(unassignOnlineDevice).toHaveBeenCalledWith("A");
+      await act(async () => tree.update(editor("A", false)));
+      await act(async () => tree.update(editor("B")));
+      const label = () =>
+        tree.root.findByProps({ testID: "device-hardware-label-input" }).props;
+      expect(label().hardwareLabel).toBe("B");
+      act(() => label().onChangeText("B edited"));
+      act(() => button("request").onPress());
+      act(() => button("confirm").onPress());
+      expect(unassignOnlineDevice).toHaveBeenCalledWith("B");
+      await act(async () => {
+        if (outcome === "success") first.finish({ writes: [] });
+        else first.fail(new Error("A failed"));
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      expect(label().hardwareLabel).toBe("B edited");
+      expect(button("confirm").isDisabled).toBe(true);
+      expect(findText(tree, "A failed")).toBe(false);
+      await act(async () =>
+        second.finish({ writes: [], error: { message: "Readback mismatch" } }),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(findText(tree, "Readback mismatch")).toBe(true);
+      expect(button("confirm").isDisabled).toBe(false);
+      await act(async () => tree.unmount());
+    },
+  );
+
   test("defers and deduplicates online inspection until the first frame", async () => {
     const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
     const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
