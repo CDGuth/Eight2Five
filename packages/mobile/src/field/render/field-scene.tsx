@@ -37,6 +37,8 @@ interface FieldSceneProps {
   readonly anchors: readonly FieldAnchorGeometry[];
   readonly anchorOverlayOptions: FieldAnchorOverlayOptions;
   readonly showFiveYardNumbers: boolean;
+  readonly stickyBottomInset?: number;
+  readonly pulsePosition?: boolean;
   readonly showStickyYardNumbers: boolean;
   readonly showPerimeterStepGrid: boolean;
   readonly showAuxiliaryFieldMarks: boolean;
@@ -56,6 +58,8 @@ export function FieldScene({
   anchors,
   anchorOverlayOptions,
   showFiveYardNumbers,
+  stickyBottomInset,
+  pulsePosition,
   showStickyYardNumbers,
   showPerimeterStepGrid,
   showAuxiliaryFieldMarks,
@@ -110,9 +114,14 @@ export function FieldScene({
           palette={palette}
           perspective={perspective}
         />
-        <FieldPositionLayer livePosition={livePosition} palette={palette} />
+        <FieldPositionLayer
+          pulse={pulsePosition}
+          livePosition={livePosition}
+          palette={palette}
+        />
       </Group>
       <FieldStickyYardNumberLayer
+        bottomInset={stickyBottomInset}
         camera={camera}
         canvasSize={canvasSize}
         template={template}

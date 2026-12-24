@@ -30,7 +30,8 @@ export interface MarchingGridPathMetadata {
   readonly horizontalLineCount: number;
 }
 
-export interface PerimeterMarchingGridPathMetadata extends MarchingGridPathMetadata {
+export interface PerimeterMarchingGridPathMetadata
+  extends MarchingGridPathMetadata {
   readonly clippedByFieldBackground: true;
 }
 
@@ -112,7 +113,7 @@ export interface FieldPaths {
   /** Four marching-grid steps, clipped to the physical field. */
   readonly fourStepGridPath: string;
   readonly yardLinesPath: string;
-  /** Perpendicular inbounds hashes that remain visible with auxiliaries off. */
+  /** Inbounds hashes between yard lines that remain visible with auxiliaries off. */
   readonly hashMarksPath: string;
   readonly hashGuideLinesPath: string;
   readonly sidelineHashMarksPath: string;
@@ -267,16 +268,27 @@ export function createFieldPaths(
   ] as const;
   const inboundsMarkings = template.fieldDefinition.markings.inboundsHashMarks;
   const hashMarks: string[] = [];
-  const inboundsXCoordinates = template.yardLines.map(
-    (line) => line.coordinateMeters,
-  );
+  // The two hash rows share a one-yard cadence, skipping painted lines.
+  const betweenYardLines = (spacing: number) =>
+    spacedInteriorCoordinates(
+      fieldExtent.minXMeters,
+      fieldExtent.maxXMeters,
+      spacing,
+    ).filter(
+      (xMeters) =>
+        !isMultipleOfSpacing(
+          xMeters - fieldExtent.minXMeters,
+          template.dimensions.fiveYardLineSpacingMeters,
+        ),
+    );
+  const inboundsXCoordinates = betweenYardLines(inboundsMarkings.spacingMeters);
   for (const yMeters of hashYCoordinates) {
     for (const xMeters of inboundsXCoordinates) {
       hashMarks.push(
-        horizontalSegment(
-          xMeters - inboundsMarkings.lengthMeters / 2,
-          yMeters,
-          xMeters + inboundsMarkings.lengthMeters / 2,
+        verticalSegment(
+          xMeters,
+          yMeters - inboundsMarkings.lengthMeters / 2,
+          yMeters + inboundsMarkings.lengthMeters / 2,
         ),
       );
     }
@@ -288,17 +300,7 @@ export function createFieldPaths(
   const hashGuideLinesPath = "";
 
   const sidelineMarkings = template.fieldDefinition.markings.sidelineHashMarks;
-  const sidelineXCoordinates = spacedInteriorCoordinates(
-    fieldExtent.minXMeters,
-    fieldExtent.maxXMeters,
-    sidelineMarkings.spacingMeters,
-  ).filter(
-    (xMeters) =>
-      !isMultipleOfSpacing(
-        xMeters - fieldExtent.minXMeters,
-        template.dimensions.fiveYardLineSpacingMeters,
-      ),
-  );
+  const sidelineXCoordinates = betweenYardLines(sidelineMarkings.spacingMeters);
   const sidelineHashMarks: string[] = [];
   for (const xMeters of sidelineXCoordinates) {
     const frontStart =
@@ -355,7 +357,7 @@ export function createFieldPaths(
     }),
     yardLines: Object.freeze({ lineCount: template.yardLines.length }),
     hashMarks: Object.freeze({
-      spacingMeters: template.dimensions.fiveYardLineSpacingMeters,
+      spacingMeters: inboundsMarkings.spacingMeters,
       tickLengthMeters: inboundsMarkings.lengthMeters,
       rowCount: 2,
       ticksPerRow: inboundsXCoordinates.length,

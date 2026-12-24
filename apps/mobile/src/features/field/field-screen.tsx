@@ -11,10 +11,7 @@ import {
   type FieldPoint,
 } from "@eight2five/mobile/field";
 import { formatSetName } from "@eight2five/mobile/drill";
-import {
-  FIELD_FOUR_STEP_GRID_COLOR,
-  FieldCanvas,
-} from "@eight2five/mobile/field/render";
+import { FieldCanvas } from "@eight2five/mobile/field/render";
 import { useEight2FiveTheme } from "@eight2five/ui/theme";
 import { useSharedValue, type SharedValue } from "react-native-reanimated";
 
@@ -94,7 +91,7 @@ export function FieldScreen({
   const mockLivePosition = useSharedValue<FieldPoint | null>(mockPosition);
   const livePositionValue = mockLivePositionEnabled
     ? mockLivePosition
-    : (livePosition?.positionValue ?? fallbackLivePosition);
+    : livePosition?.positionValue ?? fallbackLivePosition;
   const liveXMeters = pansLiveState.position?.xMeters;
   const liveYMeters = pansLiveState.position?.yMeters;
   React.useEffect(() => {
@@ -160,9 +157,9 @@ export function FieldScreen({
   const palette = React.useMemo(
     () => ({
       canvasBackground: theme.background,
-      stepGrid: theme.textSubtle,
-      fieldBackground: theme.surfaceRaised,
-      fourStepGrid: FIELD_FOUR_STEP_GRID_COLOR,
+      stepGrid: colorWithAlpha(theme.text, "18"),
+      fieldBackground: theme.background,
+      fourStepGrid: colorWithAlpha(theme.text, "58"),
       fieldLines: theme.textMuted,
       fieldNumbers: theme.textMuted,
       livePosition: theme.accent,
@@ -188,6 +185,7 @@ export function FieldScreen({
             fieldPreset={controller.fieldPreset}
             perspective={controller.settings.fieldPerspective}
             livePosition={livePositionValue}
+            pulsePosition={drillOverlayState.hasLivePosition}
             targetPosition={targetPosition}
             drillScene={drillScene}
             guidanceVisible={guidanceVisible}

@@ -1,6 +1,12 @@
 import React from "react";
 import { Montserrat_600SemiBold } from "@expo-google-fonts/montserrat/600SemiBold";
-import { Group, Text, useFont, type SkFont } from "@shopify/react-native-skia";
+import {
+  Group,
+  RoundedRect,
+  Text,
+  useFont,
+  type SkFont,
+} from "@shopify/react-native-skia";
 import { useDerivedValue, type SharedValue } from "react-native-reanimated";
 
 import type {
@@ -29,6 +35,7 @@ interface FieldStickyYardNumberLayerProps {
   readonly palette: FieldRenderPalette;
   readonly perspective: FieldCameraPerspective;
   readonly showFiveYardNumbers: boolean;
+  readonly bottomInset?: number;
   readonly visible: boolean;
 }
 
@@ -44,6 +51,7 @@ export function FieldStickyYardNumberLayer({
   palette,
   perspective,
   showFiveYardNumbers,
+  bottomInset = STICKY_YARD_NUMBER_BOTTOM_INSET_PX,
   visible,
 }: FieldStickyYardNumberLayerProps) {
   const font = useFont(
@@ -67,6 +75,10 @@ export function FieldStickyYardNumberLayer({
           camera={camera}
           canvasSize={canvasSize}
           perspective={perspective}
+          fiveYardSpacing={template.dimensions.fiveYardLineSpacingMeters}
+          showFive={showFiveYardNumbers}
+          background={palette.fieldBackground}
+          bottomInset={bottomInset}
           color={palette.fieldNumbers}
         />
       ))}
@@ -80,6 +92,10 @@ function StickyYardNumber({
   camera,
   canvasSize,
   perspective,
+  fiveYardSpacing,
+  showFive,
+  background,
+  bottomInset,
   color,
 }: {
   readonly number: FieldYardNumber;
@@ -87,6 +103,10 @@ function StickyYardNumber({
   readonly camera: FieldCamera;
   readonly canvasSize: SharedValue<FieldViewportSize>;
   readonly perspective: FieldCameraPerspective;
+  readonly fiveYardSpacing: number;
+  readonly showFive: boolean;
+  readonly background: string;
+  readonly bottomInset: number;
   readonly color: string;
 }) {
   const bounds = font.measureText(number.label);
@@ -107,9 +127,11 @@ function StickyYardNumber({
       STICKY_YARD_NUMBER_MIN_HEIGHT_PX,
       STICKY_YARD_NUMBER_MAX_HEIGHT_PX,
     );
-    const stickyCenterY =
-      size.height - STICKY_YARD_NUMBER_BOTTOM_INSET_PX - desiredHeight / 2;
-    return fieldCenterY > stickyCenterY ? FIELD_NUMBER_OPACITY : 0;
+    const stickyCenterY = size.height - bottomInset - desiredHeight / 2;
+    const spacing = ((showFive ? 1 : 2) * fiveYardSpacing) / metersPerPixel;
+    return fieldCenterY > stickyCenterY && spacing >= desiredHeight * 2.7
+      ? 1
+      : 0;
   });
 
   const transform = useDerivedValue(() => {
@@ -125,8 +147,7 @@ function StickyYardNumber({
       STICKY_YARD_NUMBER_MAX_HEIGHT_PX,
     );
     const scale = desiredHeight / bounds.height;
-    const screenY =
-      size.height - STICKY_YARD_NUMBER_BOTTOM_INSET_PX - desiredHeight / 2;
+    const screenY = size.height - bottomInset - desiredHeight / 2;
     return [
       { translateX: screenX },
       { translateY: screenY },
@@ -137,7 +158,22 @@ function StickyYardNumber({
 
   return (
     <Group transform={transform} opacity={opacity}>
-      <Text x={x} y={y} text={number.label} font={font} color={color} />
+      <RoundedRect
+        x={-bounds.width / 2 - 34}
+        y={-bounds.height / 2 - 20}
+        width={bounds.width + 68}
+        height={bounds.height + 40}
+        r={bounds.height / 2 + 20}
+        color={background}
+      />
+      <Text
+        opacity={FIELD_NUMBER_OPACITY}
+        x={x}
+        y={y}
+        text={number.label}
+        font={font}
+        color={color}
+      />
     </Group>
   );
 }

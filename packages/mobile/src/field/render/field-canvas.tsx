@@ -58,6 +58,8 @@ export interface FieldCanvasProps {
   readonly anchors?: readonly FieldAnchorGeometry[];
   readonly anchorOverlayOptions?: FieldAnchorOverlayOptions;
   readonly showFiveYardNumbers?: boolean;
+  readonly stickyBottomInset?: number;
+  readonly pulsePosition?: boolean;
   readonly showStickyYardNumbers?: boolean;
   readonly showPerimeterStepGrid?: boolean;
   readonly perimeterGridYardLineCount?: number;
@@ -83,6 +85,8 @@ export function FieldCanvas({
   anchors = EMPTY_FIELD_ANCHORS,
   anchorOverlayOptions = HIDDEN_FIELD_ANCHOR_OVERLAY,
   showFiveYardNumbers = false,
+  stickyBottomInset,
+  pulsePosition,
   showStickyYardNumbers = true,
   showPerimeterStepGrid = false,
   perimeterGridYardLineCount = DEFAULT_FIELD_GRID_PERIMETER_YARD_LINE_COUNT,
@@ -193,6 +197,8 @@ export function FieldCanvas({
             anchors={anchors}
             anchorOverlayOptions={anchorOverlayOptions}
             showFiveYardNumbers={showFiveYardNumbers}
+            stickyBottomInset={stickyBottomInset}
+            pulsePosition={pulsePosition}
             showStickyYardNumbers={showStickyYardNumbers}
             showPerimeterStepGrid={showPerimeterStepGrid}
             showAuxiliaryFieldMarks={showAuxiliaryFieldMarks}

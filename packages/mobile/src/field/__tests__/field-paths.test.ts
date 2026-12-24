@@ -211,47 +211,38 @@ describe("aggregate field paths", () => {
     },
   );
 
-  test("renders one perpendicular inbounds hash on each full yard line", () => {
-    const paths = createFieldPaths(field);
-    const hashSegments = parseSubpaths(paths.hashMarksPath);
-
-    expect(subpathCount(paths.yardLinesPath)).toBe(19);
-    expect(paths.counts.yardLines.lineCount).toBe(19);
-    expect(hashSegments).toHaveLength(38);
-    expect(
-      hashSegments.every(
-        ({ x1, y1, x2, y2 }) =>
-          y1 === y2 &&
-          Math.abs(
-            x2 -
-              x1 -
-              field.fieldDefinition.markings.inboundsHashMarks.lengthMeters,
-          ) < 1e-6,
-      ),
-    ).toBe(true);
-    expect(paths.counts.hashMarks).toMatchObject({
-      rowCount: 2,
-      ticksPerRow: 19,
-      tickCount: 38,
-      spacingMeters: field.dimensions.fiveYardLineSpacingMeters,
-      tickLengthMeters:
-        field.fieldDefinition.markings.inboundsHashMarks.lengthMeters,
-    });
-    const yardLineCoordinates = new Set(
-      field.yardLines.map((line) => Number(line.coordinateMeters.toFixed(6))),
-    );
-    expect(
-      hashSegments.every(({ x1, x2 }) =>
-        yardLineCoordinates.has(Number(((x1 + x2) / 2).toFixed(6))),
-      ),
-    ).toBe(true);
-    expect(paths.hashGuideLinesPath).toBe("");
-    expect(subpathCount(paths.hashGuideLinesPath)).toBe(0);
-    expect(paths.counts.hashGuideLines.lineCount).toBe(0);
-    expect(subpathCount(paths.boundaryPath)).toBe(1);
-    expect(paths.boundaryPath.endsWith(" Z")).toBe(true);
-    expect(paths.counts.boundary.segmentCount).toBe(1);
-  });
+  test.each(PRESETS)(
+    "%s places vertical hashes at each yard between painted lines",
+    (preset) => {
+      const template = createStandardFootballFieldTemplate(preset);
+      const paths = createFieldPaths(template);
+      const { lengthMeters, spacingMeters } =
+        template.fieldDefinition.markings.inboundsHashMarks;
+      const segments = parseSubpaths(paths.hashMarksPath);
+      expect(subpathCount(paths.yardLinesPath)).toBe(19);
+      expect(paths.counts.hashMarks).toEqual({
+        tickCount: 160,
+        rowCount: 2,
+        ticksPerRow: 80,
+        spacingMeters,
+        tickLengthMeters: lengthMeters,
+      });
+      expect(segments).toHaveLength(160);
+      for (const { x1, x2, y1, y2 } of segments) {
+        expect(x1).toBe(x2);
+        expect(y2 - y1).toBeCloseTo(lengthMeters, 5);
+        const yard = (x1 - template.bounds.minXMeters) / spacingMeters;
+        expect(yard).toBeCloseTo(Math.round(yard), 5);
+        expect(Math.round(yard) % 5).not.toBe(0);
+      }
+      expect(paths.hashGuideLinesPath).toBe("");
+      expect(subpathCount(paths.hashGuideLinesPath)).toBe(0);
+      expect(paths.counts.hashGuideLines.lineCount).toBe(0);
+      expect(subpathCount(paths.boundaryPath)).toBe(1);
+      expect(paths.boundaryPath.endsWith(" Z")).toBe(true);
+      expect(paths.counts.boundary.segmentCount).toBe(1);
+    },
+  );
 
   test.each(PRESETS)(
     "%s renders preset sideline marks at one-yard positions between full yard lines",
@@ -365,7 +356,7 @@ function parseSubpaths(path: string): {
 }
 
 function subpathCount(path: string): number {
-  return path.length === 0 ? 0 : (path.match(/M /g)?.length ?? 0);
+  return path.length === 0 ? 0 : path.match(/M /g)?.length ?? 0;
 }
 
 function format(value: number): string {
