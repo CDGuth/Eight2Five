@@ -1,5 +1,5 @@
 import React from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -89,6 +89,15 @@ export function SetRuler({
   const start = useSharedValue(0);
   const dragging = useSharedValue(false);
   const span = rulerSpan(available);
+  // Render only labels reachable within a full-screen swipe plus the
+  // visible half of the ruler. Long shows can contain hundreds of sets.
+  const { width, height } = useWindowDimensions();
+  const radius =
+    Math.ceil(((vertical ? height : width) + span / 2) / pitch) + 1;
+  const first = Math.max(0, selected - radius);
+  const last = Math.min(count - 1, selected + radius);
+  const slice = labels.slice(first, last + 1);
+  const skipped = vertical ? count - 1 - last : first;
   React.useEffect(() => {
     if (!dragging.get()) pos.set(withTiming(selected, { duration: 145 }));
   }, [selected, dragging, pos]);
@@ -146,8 +155,9 @@ export function SetRuler({
   // Only the lower track paints ticks. The opaque lens masks them as it scrolls.
   const track = (lens: boolean) => {
     const cross = lens ? (vertical ? 64 : 60) : vertical ? 54 : 48;
-    const length = count * pitch;
-    const origin = ((lens ? (vertical ? 60 : 64) : span) - pitch) / 2;
+    const length = slice.length * pitch;
+    const origin =
+      skipped * pitch + ((lens ? (vertical ? 60 : 64) : span) - pitch) / 2;
     return (
       <Animated.View
         style={[
@@ -164,8 +174,8 @@ export function SetRuler({
           translate,
         ]}
       >
-        {labels.map((_, i) => {
-          const index = vertical ? count - 1 - i : i;
+        {slice.map((_, i) => {
+          const index = vertical ? last - i : first + i;
           const label = labels[index];
           const content = (
             <Text
@@ -201,6 +211,10 @@ export function SetRuler({
               key={index}
               accessibilityLabel={term + " " + label}
               accessibilityRole="button"
+              accessible={
+                index !== selected &&
+                Math.abs(index - selected) <= Math.floor(span / pitch / 2)
+              }
               onPressIn={begin}
               onPressOut={() => {
                 if (!dragging.get()) closeSoon(1500);
@@ -329,6 +343,7 @@ export function SetRuler({
               track(true)
             ) : (
               <Text
+                maxFontSizeMultiplier={1.2}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 style={{
@@ -351,8 +366,9 @@ export function SetRuler({
                 fontSize: 12,
                 lineHeight: 15,
                 backgroundColor: theme.accent,
-                color: theme.raw.white,
-                opacity: 0.8,
+                textAlign: "center",
+                width: 64,
+                color: theme.raw.white + "CC",
               }}
             >
               {term}

@@ -35,6 +35,7 @@ function Tool({
   disabled,
   compact,
   expanded,
+  menuItem = false,
 }: {
   icon: LucideIcon;
   label: string;
@@ -44,6 +45,7 @@ function Tool({
   disabled?: boolean;
   compact?: boolean;
   expanded?: boolean;
+  menuItem?: boolean;
 }) {
   const theme = useEight2FiveTheme();
   return (
@@ -55,16 +57,15 @@ function Tool({
       className="flex-row items-center justify-center"
       style={{
         height: 50,
-        width:
-          caption === label
-            ? 162
-            : caption
-              ? compact
-                ? 54
-                : 68
-              : compact
-                ? 36
-                : 44,
+        width: menuItem
+          ? 162
+          : caption
+            ? compact
+              ? 54
+              : 68
+            : compact
+              ? 36
+              : 44,
         gap: 5,
         paddingHorizontal: compact ? 1 : 3,
       }}
@@ -77,7 +78,7 @@ function Tool({
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.25}
           style={{
-            maxWidth: caption === label ? 100 : compact ? 28 : 38,
+            maxWidth: menuItem ? 100 : compact ? 28 : 38,
             fontSize: 15,
             fontFamily: eight2FiveFonts.utilitySemibold,
             color: color ?? theme.text,
@@ -232,9 +233,16 @@ export function FieldToolbar({
               borderRadius: 18,
             }}
           >
-            <Tool icon={Map} label="Field" caption="Field" onPress={close} />
+            <Tool
+              menuItem
+              icon={Map}
+              label="Field"
+              caption="Field"
+              onPress={close}
+            />
             {drillsEnabled && (
               <Tool
+                menuItem
                 icon={ListOrdered}
                 label="Drill"
                 caption="Drill"
@@ -245,6 +253,7 @@ export function FieldToolbar({
               />
             )}
             <Tool
+              menuItem
               icon={Settings}
               label="Settings"
               caption="Settings"
