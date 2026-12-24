@@ -16,7 +16,7 @@ import {
 import { DrillSetMetricGrid } from "./drill-set-metric-grid";
 import type { DrillPillColumnMetrics } from "./drill-pill-layout";
 
-export const DRILL_SET_ROW_HEIGHT = 104;
+export const DRILL_SET_ROW_HEIGHT = 80;
 
 export function DrillSetList({
   pages,
@@ -47,10 +47,13 @@ export function DrillSetList({
   React.useEffect(() => {
     if (!expanded || pages.length === 0) return;
     const frame = requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      listRef.current?.scrollToOffset({
+        offset: Math.max(0, selectedIndex - 1) * DRILL_SET_ROW_HEIGHT,
+        animated: false,
+      });
     });
     return () => cancelAnimationFrame(frame);
-  }, [expanded, pages.length]);
+  }, [expanded, pages.length, selectedIndex]);
 
   const renderItem = React.useCallback(
     ({ item, index }: ListRenderItemInfo<DrillSet>) => {
@@ -79,6 +82,9 @@ export function DrillSetList({
           testID={`drill-set-row-${index}`}
         >
           <DrillSetMetricGrid
+            markerOffset={
+              selectedIndex >= 0 ? index - selectedIndex : undefined
+            }
             presentation={presentation}
             columns={columns}
             countDisplayMode={countDisplayMode}

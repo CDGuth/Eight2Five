@@ -1,3 +1,5 @@
+import Svg, { Circle } from "react-native-svg";
+import { DRILL_MARKER_COLORS } from "@eight2five/mobile/field/render";
 import React from "react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import Animated, {
@@ -32,6 +34,7 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
   columns,
   countDisplayMode,
   metricMode,
+  markerOffset,
   header = false,
   expanded = false,
   onToggleCounts,
@@ -42,6 +45,7 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
   readonly columns: DrillPillColumnMetrics;
   readonly countDisplayMode: CountDisplayMode;
   readonly metricMode: TransitionMetricMode;
+  readonly markerOffset?: number;
   readonly header?: boolean;
   readonly expanded?: boolean;
   readonly onToggleCounts?: () => void;
@@ -62,15 +66,25 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
         paddingVertical: header ? 10 : 8,
       }}
     >
-      <MetricCell
-        width={columns.setWidth}
-        marginRight={columns.setToCountGap}
-        visualScale={columns.visualScale}
-        label={presentation.term}
-        value={presentation.set}
-        labelColor={labelColor}
-        valueColor={valueColor}
-      />
+      <HStack
+        className="items-center"
+        style={{
+          width: columns.setWidth,
+          marginRight: columns.setToCountGap,
+          gap: 3,
+        }}
+      >
+        <VStack style={{ width: 15, paddingTop: 16 }}>
+          <SetMarker offset={markerOffset} />
+        </VStack>
+        <MetricText
+          visualScale={columns.visualScale}
+          label={presentation.term}
+          value={presentation.set}
+          labelColor={labelColor}
+          valueColor={valueColor}
+        />
+      </HStack>
       <Pressable
         accessibilityRole={onToggleCounts ? "button" : undefined}
         accessibilityLabel={
@@ -146,7 +160,8 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
         <HStack
           className="items-center"
           style={{
-            gap: header && onToggleExpanded ? columns.coordinateChevronGap : 0,
+            gap: columns.coordinateChevronGap,
+            paddingRight: header && onToggleExpanded ? 0 : 16,
             minHeight: 48,
           }}
         >
@@ -155,8 +170,8 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
               maxFontSizeMultiplier={1.4}
               style={{
                 color: labelColor,
-                fontSize: 10 * columns.visualScale,
-                lineHeight: 13 * columns.visualScale,
+                fontSize: 11 * columns.visualScale,
+                lineHeight: 16 * columns.visualScale,
               }}
             >
               Coordinate
@@ -165,15 +180,16 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
               coordinate={presentation.coordinate}
               color={valueColor}
               mutedColor={labelColor}
-              fontSize={14 * columns.visualScale}
-              lineHeight={17 * columns.visualScale}
+              maxLinesPerAxis={1}
+              fontSize={12 * columns.visualScale}
+              lineHeight={15 * columns.visualScale}
               iconSize={12 * columns.visualScale}
             />
           </VStack>
           {header && onToggleExpanded ? (
             <Icon
               as={expanded ? ChevronUp : ChevronDown}
-              size="sm"
+              size={16}
               style={{ color: labelColor }}
             />
           ) : null}
@@ -183,44 +199,29 @@ export const DrillSetMetricGrid = React.memo(function DrillSetMetricGrid({
   );
 });
 
-function MetricCell({
-  width,
-  marginRight = 0,
-  visualScale,
-  label,
-  value,
-  labelColor,
-  valueColor,
-}: {
-  readonly width?: number;
-  readonly marginRight?: number;
-  readonly visualScale: number;
-  readonly label: string;
-  readonly value: string;
-  readonly labelColor: string;
-  readonly valueColor: string;
-}) {
+function SetMarker({ offset }: { offset?: number }) {
+  if (offset === undefined || Math.abs(offset) > 1) return null;
+  const color =
+    offset === 0
+      ? DRILL_MARKER_COLORS.yellow
+      : offset < 0
+      ? DRILL_MARKER_COLORS.red
+      : DRILL_MARKER_COLORS.green;
   return (
-    <VStack
-      style={{
-        minHeight: 48,
-        alignSelf: "stretch",
-        justifyContent: "center",
-        marginRight,
-        ...(width === undefined ? null : { width }),
-      }}
-    >
-      <MetricText
-        visualScale={visualScale}
-        label={label}
-        value={value}
-        labelColor={labelColor}
-        valueColor={valueColor}
+    <Svg width={15} height={15} viewBox="0 0 16 16">
+      <Circle
+        cx={8}
+        cy={8}
+        r={offset === 1 ? 5 : 6}
+        stroke={color}
+        strokeWidth={1.7}
+        fill={offset === 1 ? color : "none"}
+        strokeDasharray={offset < 0 ? [3.1, 2.28] : undefined}
       />
-    </VStack>
+      <Circle cx={8} cy={8} r={1.7} fill={color} />
+    </Svg>
   );
 }
-
 function SwitchingMetricCell({
   displayKey,
   visualScale,
@@ -241,8 +242,9 @@ function SwitchingMetricCell({
   readonly testID?: string;
 }) {
   return (
-    <HStack className="items-center" style={{ gap: 6, height: 48 }}>
+    <HStack className="items-center" style={{ gap: 4, height: 48 }}>
       <ModeIndicator
+        visualScale={visualScale}
         modeIndex={modeIndex}
         labelColor={labelColor}
         valueColor={valueColor}
@@ -265,10 +267,12 @@ function SwitchingMetricCell({
 }
 
 function ModeIndicator({
+  visualScale,
   modeIndex,
   labelColor,
   valueColor,
 }: {
+  readonly visualScale: number;
   readonly modeIndex: 0 | 1;
   readonly labelColor: string;
   readonly valueColor: string;
@@ -298,13 +302,16 @@ function ModeIndicator({
     opacity: 0.5 + progress.value * 0.5,
   }));
   const dotStyle = {
-    width: 5,
-    height: 5,
+    width: 4,
+    height: 4,
     borderRadius: 2.5,
   } as const;
 
   return (
-    <VStack style={{ gap: 4 }} accessibilityElementsHidden>
+    <VStack
+      style={{ gap: 2, marginBottom: 28 * visualScale }}
+      accessibilityElementsHidden
+    >
       <Animated.View style={[dotStyle, topStyle]} />
       <Animated.View style={[dotStyle, bottomStyle]} />
     </VStack>
@@ -327,24 +334,26 @@ function MetricText({
   return (
     <VStack className="flex-1 justify-center">
       <Text
-        numberOfLines={2}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         maxFontSizeMultiplier={1.4}
         style={{
           color: labelColor,
-          fontSize: 10 * visualScale,
-          lineHeight: 13 * visualScale,
+          fontSize: 11 * visualScale,
+          lineHeight: 16 * visualScale,
         }}
       >
         {label}
       </Text>
       <Text
-        numberOfLines={2}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         maxFontSizeMultiplier={1.4}
         style={{
           color: valueColor,
           fontFamily: eight2FiveFonts.utilitySemibold,
-          fontSize: 15 * visualScale,
-          lineHeight: 18 * visualScale,
+          fontSize: 18 * visualScale,
+          lineHeight: 28 * visualScale,
           fontVariant: ["tabular-nums"],
         }}
       >

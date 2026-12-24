@@ -25,30 +25,14 @@ export function getDrillPillColumnMetrics(
     Math.max(MIN_VISUAL_SCALE, width / DRILL_PILL_REFERENCE_WIDTH),
   );
   const horizontalPadding = compact ? 10 : 14;
-  const baseGap = compact ? 6 : 10;
-  const portraitSizingGap = 5;
-  const portraitLeftGap = 8;
-  const portraitCoordinateGap = 4;
-  const setToCountGap = landscape ? baseGap : portraitLeftGap;
-  const countToMetricGap = landscape ? baseGap : portraitLeftGap;
-  const metricToCoordinateGap = landscape ? baseGap : portraitCoordinateGap;
-  const coordinateChevronGap = landscape ? 6 : 10;
+  const setToCountGap = 6;
+  const countToMetricGap = 6;
+  const metricToCoordinateGap = 6;
+  const coordinateChevronGap = 4;
   const totalGaps = setToCountGap + countToMetricGap + metricToCoordinateGap;
-  const sizingGaps = landscape
-    ? totalGaps
-    : portraitSizingGap * 2 + portraitCoordinateGap;
-  const sizingContentWidth = Math.max(
-    0,
-    width - horizontalPadding * 2 - sizingGaps,
-  );
-  const setWidth = landscape
-    ? Math.min(64, Math.max(48, sizingContentWidth * 0.16))
-    : Math.min(28, Math.max(24, sizingContentWidth * 0.075));
-  const countWidth = Math.min(82, Math.max(62, sizingContentWidth * 0.2));
-  const baseMetricWidth = Math.min(96, Math.max(72, sizingContentWidth * 0.23));
-  const metricWidth = landscape
-    ? baseMetricWidth
-    : Math.max(0, baseMetricWidth - (portraitLeftGap - portraitSizingGap) * 2);
+  const setWidth = Math.round(49 * visualScale);
+  const countWidth = Math.round(55 * visualScale);
+  const metricWidth = Math.round(60 * visualScale);
   return {
     visualScale,
     horizontalPadding,

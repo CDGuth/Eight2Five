@@ -11,7 +11,7 @@ import type {
   CoordinateRoundingSteps,
   TransitionMetricMode,
 } from "@eight2five/mobile/settings";
-import { Divider } from "@eight2five/ui/components/divider";
+
 import { Text } from "@eight2five/ui/components/text";
 import {
   eight2FiveRadii,
@@ -26,7 +26,7 @@ import {
 import { getDrillPillColumnMetrics } from "./drill-pill-layout";
 import { DRILL_SET_ROW_HEIGHT, DrillSetList } from "./drill-set-list";
 import { DrillSetMetricGrid } from "./drill-set-metric-grid";
-import { FrostedFieldSurface } from "../field-frosted-surface";
+import { FieldSurface } from "../field-surface";
 
 export function DrillPill({
   width,
@@ -99,10 +99,9 @@ export function DrillPill({
   const listStyle = useAnimatedStyle(() => ({ height: animatedHeight.value }));
 
   return (
-    <FrostedFieldSurface
+    <FieldSurface
       accessibilityLabel="Drill controls"
-      borderRadius={eight2FiveRadii.lg}
-      style={{ width }}
+      style={{ width, borderRadius: eight2FiveRadii.lg }}
       testID="drill-pill"
     >
       <DrillSetMetricGrid
@@ -110,6 +109,7 @@ export function DrillPill({
         columns={columns}
         countDisplayMode={countDisplayMode}
         metricMode={metricMode}
+        markerOffset={current ? 0 : undefined}
         header
         expanded={effectiveExpanded}
         onToggleCounts={controlsDisabled ? undefined : onToggleCounts}
@@ -131,7 +131,6 @@ export function DrillPill({
         </Text>
       ) : null}
       <Animated.View style={[{ overflow: "hidden" }, listStyle]}>
-        <Divider style={{ backgroundColor: theme.border }} />
         <DrillSetList
           pages={pages}
           selectedIndex={selectedIndex}
@@ -145,6 +144,6 @@ export function DrillPill({
           onSelectIndex={onSelectIndex}
         />
       </Animated.View>
-    </FrostedFieldSurface>
+    </FieldSurface>
   );
 }

@@ -96,6 +96,8 @@ function CoordinateLine({
       <Text
         className="flex-1"
         numberOfLines={maxLines}
+        adjustsFontSizeToFit={maxLines === 1 || undefined}
+        minimumFontScale={maxLines === 1 ? 0.8 : undefined}
         style={{
           color,
           fontFamily: eight2FiveFonts.utilitySemibold,

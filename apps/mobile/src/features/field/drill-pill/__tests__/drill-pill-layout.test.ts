@@ -26,32 +26,13 @@ describe("drill pill layout", () => {
     expect(getDrillPillColumnMetrics(500, false).visualScale).toBe(1.15);
   });
 
-  test("redistributes portrait step-size width into left spacing without moving coordinates", () => {
-    const metrics = getDrillPillColumnMetrics(390, false);
-    const coordinateStart =
-      metrics.horizontalPadding +
-      metrics.setWidth +
-      metrics.setToCountGap +
-      metrics.countWidth +
-      metrics.countToMetricGap +
-      metrics.metricWidth +
-      metrics.metricToCoordinateGap;
-
-    expect(metrics.setToCountGap).toBe(8);
-    expect(metrics.setWidth).toBeLessThanOrEqual(28);
-    expect(metrics.countToMetricGap).toBe(8);
-    expect(metrics.metricWidth).toBeLessThan(80);
-    expect(metrics.metricToCoordinateGap).toBe(4);
-    expect(metrics.coordinateChevronGap).toBe(10);
-    expect(coordinateStart).toBeCloseTo(203.74);
-    expect(metrics.coordinateWidth).toBeGreaterThan(160);
-  });
-
-  test("preserves the landscape spacing model", () => {
-    const metrics = getDrillPillColumnMetrics(600, true);
-    expect(metrics.setToCountGap).toBe(6);
-    expect(metrics.countToMetricGap).toBe(6);
-    expect(metrics.metricToCoordinateGap).toBe(6);
-    expect(metrics.coordinateChevronGap).toBe(6);
-  });
+  test.each([false, true])(
+    "reserves the marker gutter without crowding coordinates (landscape %s)",
+    (landscape) => {
+      const metrics = getDrillPillColumnMetrics(390, landscape);
+      expect(metrics.setWidth).toBeGreaterThanOrEqual(48);
+      expect(metrics.coordinateWidth).toBeGreaterThan(160);
+      expect(metrics.countToMetricGap).toBe(metrics.setToCountGap);
+    },
+  );
 });
