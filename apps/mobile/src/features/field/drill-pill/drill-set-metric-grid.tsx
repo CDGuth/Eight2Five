@@ -205,8 +205,8 @@ function SetMarker({ offset }: { offset?: number }) {
     offset === 0
       ? DRILL_MARKER_COLORS.yellow
       : offset < 0
-      ? DRILL_MARKER_COLORS.red
-      : DRILL_MARKER_COLORS.green;
+        ? DRILL_MARKER_COLORS.red
+        : DRILL_MARKER_COLORS.green;
   return (
     <Svg width={15} height={15} viewBox="0 0 16 16">
       <Circle

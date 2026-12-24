@@ -7,7 +7,7 @@ export default function SettingsLayout() {
   return (
     <Stack
       screenOptions={{
-        orientation: "portrait",
+        orientation: "all",
         headerBackButtonDisplayMode: "minimal",
         headerTintColor: theme.accent,
         headerStyle: { backgroundColor: theme.background },

@@ -40,9 +40,8 @@ export const MOBILE_TABS = [
 
 export function shouldHideNativeTabBar({
   fieldFocused,
-  fieldLandscape,
 }: Pick<MobileTabNavigationState, "fieldFocused" | "fieldLandscape">): boolean {
-  return fieldFocused && fieldLandscape;
+  return fieldFocused;
 }
 
 export interface MobileTabNavigationState {

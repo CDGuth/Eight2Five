@@ -10,7 +10,7 @@ import {
   type FieldLivePositionInput,
   type FieldPoint,
 } from "@eight2five/mobile/field";
-import { formatSetName } from "@eight2five/mobile/drill";
+import { formatSetName, getDrillTerms } from "@eight2five/mobile/drill";
 import { FieldCanvas } from "@eight2five/mobile/field/render";
 import { useEight2FiveTheme } from "@eight2five/ui/theme";
 import { useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -24,8 +24,9 @@ import {
   INITIAL_FIELD_HUD_STATE,
   reduceFieldHudState,
 } from "./field-hud-state";
-import { LiveOnlyPill, LivePositionSquare } from "./live-position-hud";
-import { PageDial } from "./page-dial/page-dial";
+import { LivePositionHud } from "./live-position-hud";
+import { SetRuler } from "./set-ruler";
+import { FieldToolbar } from "./field-toolbar";
 import { TagConnectionDialog } from "./tag-connection-dialog";
 
 const EMPTY_ANCHORS: readonly FieldAnchorGeometry[] = Object.freeze([]);
@@ -77,7 +78,7 @@ export function FieldScreen({
       mockLivePositionEnabled,
     ],
   );
-  const liveState = mockPosition
+  const incoming = mockPosition
     ? {
         ...pansLiveState,
         position: mockPosition,
@@ -85,13 +86,37 @@ export function FieldScreen({
         interpolationActive: false,
       }
     : pansLiveState;
+  // Freeze only this view. The tag stays subscribed so a refresh always
+  // samples the latest position without changing the device configuration.
+  const connected =
+    mockLivePositionEnabled || incoming.connectionState === "connected";
+  const [held, setHeld] = React.useState<{
+    sample: typeof incoming;
+    mock: boolean;
+  }>();
+  if (held && (!connected || held.mock !== mockLivePositionEnabled)) {
+    setHeld(undefined);
+  }
+  const paused =
+    held !== undefined && connected && held.mock === mockLivePositionEnabled;
+  const liveState = paused ? held.sample : incoming;
+  const heldValue = useSharedValue<FieldPoint | null>(null);
+  const capture = () => {
+    setHeld({ sample: incoming, mock: mockLivePositionEnabled });
+    setLivePositionValue(
+      heldValue,
+      incoming.isStale ? null : (incoming.position ?? null),
+    );
+  };
   const fallbackLivePosition = useSharedValue<FieldPoint | null>(
     pansLiveState.position ?? null,
   );
   const mockLivePosition = useSharedValue<FieldPoint | null>(mockPosition);
-  const livePositionValue = mockLivePositionEnabled
-    ? mockLivePosition
-    : livePosition?.positionValue ?? fallbackLivePosition;
+  const livePositionValue = paused
+    ? heldValue
+    : mockLivePositionEnabled
+      ? mockLivePosition
+      : (livePosition?.positionValue ?? fallbackLivePosition);
   const liveXMeters = pansLiveState.position?.xMeters;
   const liveYMeters = pansLiveState.position?.yMeters;
   React.useEffect(() => {
@@ -154,6 +179,14 @@ export function FieldScreen({
   const canExpandDrillPill = Boolean(
     controller.activeDrill && controller.pages.length > 0,
   );
+  const labels = React.useMemo(
+    () => controller.pages.map((page) => formatSetName(page)),
+    [controller.pages],
+  );
+  const performer = controller.activeDrillDocument?.entities.find(
+    (entity) => entity.id === controller.activeDrill?.selectedPerformerEntityId,
+  );
+  const drillsEnabled = controller.settings.drillFeaturesEnabled;
   const palette = React.useMemo(
     () => ({
       canvasBackground: theme.background,
@@ -176,8 +209,7 @@ export function FieldScreen({
         width={controller.width}
         height={controller.height}
         landscape={controller.landscape}
-        controlPairVisible={controller.settings.drillFeaturesEnabled}
-        field={
+        field={(metrics) => (
           <FieldCanvas
             defaultViewport={controller.defaultViewport}
             onViewportChange={controller.commitViewport}
@@ -185,7 +217,10 @@ export function FieldScreen({
             fieldPreset={controller.fieldPreset}
             perspective={controller.settings.fieldPerspective}
             livePosition={livePositionValue}
-            pulsePosition={drillOverlayState.hasLivePosition}
+            stickyBottomInset={metrics.stickyBottomInset}
+            pulsePosition={
+              !paused && connected && drillOverlayState.hasLivePosition
+            }
             targetPosition={targetPosition}
             drillScene={drillScene}
             guidanceVisible={guidanceVisible}
@@ -204,95 +239,83 @@ export function FieldScreen({
               controller.settings.perimeterGridYardLineCount
             }
           />
-        }
-        hud={(metrics) =>
-          controller.settings.drillFeaturesEnabled ? (
-            <DrillPill
-              width={metrics.hudWidth}
-              landscape={controller.landscape}
-              listMaxHeight={metrics.hudListMaxHeight}
-              pages={controller.pages}
-              selectedIndex={controller.selectedIndex}
-              terminology={controller.settings.drillTerminology}
-              countDisplayMode={controller.settings.countDisplayMode}
-              metricMode={controller.settings.transitionMetricMode}
-              fieldPreset={controller.fieldPreset}
-              coordinateRoundingSteps={
-                controller.settings.coordinateRoundingSteps
-              }
-              expanded={canExpandDrillPill && hudState.drillPillExpanded}
-              controlsDisabled={controlsDisabled}
-              error={controller.error}
-              onToggleCounts={() => void controller.toggleCountDisplayMode()}
-              onToggleMetric={() => void controller.toggleMetricMode()}
-              onToggleExpanded={
-                canExpandDrillPill
-                  ? () => dispatchHud({ type: "toggle-drill-pill" })
-                  : undefined
-              }
-              onSelectIndex={(index) =>
-                void controller.selectPageAtIndex(index)
-              }
-            />
-          ) : (
-            <LiveOnlyPill
-              width={metrics.hudWidth}
-              live={liveState}
-              fieldPreset={controller.fieldPreset}
-              coordinateRoundingSteps={
-                controller.settings.coordinateRoundingSteps
-              }
-              onOpenTagConnection={() => setTagDialogOpen(true)}
-            />
-          )
-        }
-        live={
-          controller.settings.drillFeaturesEnabled
-            ? (diameter) => (
-                <LivePositionSquare
-                  diameter={diameter}
-                  live={liveState}
-                  target={targetPosition}
+        )}
+        hud={
+          drillsEnabled
+            ? (metrics) => (
+                <DrillPill
+                  width={metrics.hudWidth}
+                  landscape={controller.landscape}
+                  listMaxHeight={metrics.hudListMaxHeight}
+                  pages={controller.pages}
+                  selectedIndex={controller.selectedIndex}
+                  terminology={controller.settings.drillTerminology}
+                  countDisplayMode={controller.settings.countDisplayMode}
+                  metricMode={controller.settings.transitionMetricMode}
                   fieldPreset={controller.fieldPreset}
-                  greenThresholdSteps={
-                    controller.settings.distanceGreenThresholdSteps
-                  }
-                  yellowThresholdSteps={
-                    controller.settings.distanceYellowThresholdSteps
-                  }
                   coordinateRoundingSteps={
                     controller.settings.coordinateRoundingSteps
                   }
-                  onOpenTagConnection={() => setTagDialogOpen(true)}
+                  expanded={canExpandDrillPill && hudState.drillPillExpanded}
+                  controlsDisabled={controlsDisabled}
+                  error={controller.error}
+                  onToggleCounts={() =>
+                    void controller.toggleCountDisplayMode()
+                  }
+                  onToggleMetric={() => void controller.toggleMetricMode()}
+                  onToggleExpanded={
+                    canExpandDrillPill
+                      ? () => dispatchHud({ type: "toggle-drill-pill" })
+                      : undefined
+                  }
+                  onSelectIndex={(index) =>
+                    void controller.selectPageAtIndex(index)
+                  }
                 />
               )
             : undefined
         }
-        dial={
-          controller.settings.drillFeaturesEnabled
-            ? (diameter) => (
-                <PageDial
-                  diameter={diameter}
+        toolbar={({ compact }) => (
+          <FieldToolbar
+            compact={compact}
+            drillsEnabled={drillsEnabled}
+            performer={performer?.label}
+            canSelectPerformer={
+              Boolean(controller.activeDrillDocument) && !controlsDisabled
+            }
+            connection={incoming.connectionState}
+            paused={paused}
+            mock={mockLivePositionEnabled}
+            onFolder={() => setDrillDialogOpen(true)}
+            onPerformer={() => setPerformerDialogOpen(true)}
+            onConnection={() => setTagDialogOpen(true)}
+            onToggle={() => (paused ? setHeld(undefined) : capture())}
+            onRefresh={capture}
+          />
+        )}
+        live={
+          <LivePositionHud
+            connected={connected}
+            live={liveState}
+            target={drillsEnabled ? targetPosition : undefined}
+            fieldPreset={controller.fieldPreset}
+            settings={controller.settings}
+            onOpenTagConnection={() => setTagDialogOpen(true)}
+          />
+        }
+        ruler={
+          drillsEnabled && labels.length && !controlsDisabled
+            ? (available) => (
+                <SetRuler
+                  key={controller.activeDrill?.id}
+                  labels={labels}
                   selectedIndex={controller.selectedIndex}
-                  selectedLabel={
-                    controller.selectedPage
-                      ? formatSetName(controller.selectedPage)
-                      : undefined
+                  term={
+                    getDrillTerms(controller.settings.drillTerminology).singular
                   }
-                  pageCount={controller.pages.length}
-                  terminology={controller.settings.drillTerminology}
-                  activeColor={theme.accent}
-                  trackColor={colorWithAlpha(theme.accent, "52")}
-                  foregroundColor={theme.text}
-                  onSelectIndex={(index) =>
-                    void controller.selectPageAtIndex(index)
-                  }
-                  onSelectDrill={() => setDrillDialogOpen(true)}
-                  onSelectPerformer={
-                    controller.activeDrillDocument
-                      ? () => setPerformerDialogOpen(true)
-                      : undefined
-                  }
+                  vertical={controller.landscape}
+                  available={available}
+                  onSelect={(index) => void controller.selectPageAtIndex(index)}
                 />
               )
             : undefined

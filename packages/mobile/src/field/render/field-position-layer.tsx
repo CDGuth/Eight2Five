@@ -33,7 +33,8 @@ export function FieldPositionLayer({
   const scale = useSharedValue(1.85);
   React.useEffect(() => {
     if (!pulse) return;
-    scale.value = withRepeat(withTiming(2.25, { duration: 1350 }), -1, true);
+    scale.set(1.85);
+    scale.set(withRepeat(withTiming(2.25, { duration: 1350 }), -1, true));
     return () => cancelAnimation(scale);
   }, [pulse, scale]);
   const halo = useDerivedValue(() => radius * scale.value);

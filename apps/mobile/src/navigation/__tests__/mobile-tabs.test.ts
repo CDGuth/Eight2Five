@@ -14,13 +14,13 @@ describe("mobile native tab navigation", () => {
     ]);
   });
 
-  test("hides the entire tab bar only for focused landscape Field", () => {
+  test("hides the entire tab bar only for focused Field in either orientation", () => {
     expect(
       shouldHideNativeTabBar({ fieldFocused: true, fieldLandscape: true }),
     ).toBe(true);
     expect(
       shouldHideNativeTabBar({ fieldFocused: true, fieldLandscape: false }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       shouldHideNativeTabBar({ fieldFocused: false, fieldLandscape: true }),
     ).toBe(false);

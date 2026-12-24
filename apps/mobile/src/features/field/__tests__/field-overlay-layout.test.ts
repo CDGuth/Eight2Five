@@ -1,99 +1,37 @@
 import { getFieldOverlayMetrics } from "../field-overlay-layout";
-
-const insets = { top: 24, right: 10, bottom: 20, left: 10 };
-
-describe("Field overlay layout", () => {
-  test("places a safe-area-aware HUD and right live/dial stack in landscape", () => {
-    const layout = getFieldOverlayMetrics({
-      width: 844,
+const insets = { top: 24, right: 48, bottom: 20, left: 10 };
+test.each([640, 740, 844, 1000])(
+  "landscape %i reserves space for the toolbar and vertical ruler",
+  (width) => {
+    const m = getFieldOverlayMetrics({
+      width,
       height: 390,
       landscape: true,
       insets,
     });
-
-    expect(layout.controlDiameter).toBeGreaterThanOrEqual(140);
-    expect(layout.controlDiameter).toBeLessThanOrEqual(164);
-    expect(layout.hudStyle.top).toBe(38);
-    expect(layout.hudStyle.left).toBe(24);
-    expect(layout.hudWidth).toBeGreaterThan(0);
-    expect(layout.liveStyle.right).toBe(layout.outerPadding);
-    expect(layout.dialStyle.right).toBe(layout.outerPadding);
-    expect(layout.liveStyle.right).toBe(
-      Number(layout.hudStyle.top) - insets.top,
-    );
-    const topGap = Number(layout.liveStyle.top) - insets.top;
-    const betweenGap =
-      Number(layout.dialStyle.top) -
-      (Number(layout.liveStyle.top) + layout.controlDiameter);
-    const bottomGap =
-      390 -
-      insets.bottom -
-      (Number(layout.dialStyle.top) + layout.controlDiameter);
-    expect(topGap).toBeCloseTo(layout.controlGap);
-    expect(betweenGap).toBeCloseTo(layout.controlGap);
-    expect(bottomGap).toBeCloseTo(layout.controlGap);
-  });
-
-  test("ignores the large iPhone side inset but keeps balanced landscape padding", () => {
-    const layout = getFieldOverlayMetrics({
-      width: 844,
-      height: 390,
-      landscape: true,
-      insets: { top: 24, right: 48, bottom: 20, left: 10 },
-    });
-
-    expect(layout.liveStyle.right).toBe(layout.outerPadding);
-    expect(layout.dialStyle.right).toBe(layout.outerPadding);
-  });
-
-  test("centers the live/dial pair above the bottom inset in portrait", () => {
-    const layout = getFieldOverlayMetrics({
-      width: 390,
-      height: 844,
-      landscape: false,
-      insets,
-    });
-
-    expect(layout.controlDiameter).toBeGreaterThanOrEqual(140);
-    expect(layout.controlDiameter).toBeLessThanOrEqual(156);
-    expect(layout.hudStyle.left).toBe(22);
-    const leftGap = Number(layout.liveStyle.left) - insets.left;
-    const betweenGap =
-      Number(layout.dialStyle.left) -
-      (Number(layout.liveStyle.left) + layout.controlDiameter);
-    const rightGap =
-      390 -
-      insets.right -
-      (Number(layout.dialStyle.left) + layout.controlDiameter);
-    expect(leftGap).toBeCloseTo(layout.controlGap);
-    expect(betweenGap).toBeCloseTo(layout.controlGap);
-    expect(rightGap).toBeCloseTo(layout.controlGap);
-    expect(layout.dialStyle.bottom).toBe(insets.bottom + layout.controlGap);
-  });
-
-  test("shrinks both portrait controls together on a narrow safe width", () => {
-    const layout = getFieldOverlayMetrics({
-      width: 360,
+    expect(
+      m.hudWidth + (m.compact ? 285 : 345) + m.left + m.right,
+    ).toBeLessThan(width);
+    expect(m.left + m.liveWidth + 64 + m.right).toBeLessThan(width);
+    expect(m.right).toBe(60);
+    expect(m.rulerSpace + m.top + m.bottom + 62).toBe(390);
+    expect(m.stickyBottomInset).toBeGreaterThan(m.bottom + 96);
+  },
+);
+test.each([320, 360, 390, 420])(
+  "portrait %i centers the ruler above guidance",
+  (width) => {
+    const m = getFieldOverlayMetrics({
+      width,
       height: 740,
       landscape: false,
-      insets: { top: 20, right: 18, bottom: 20, left: 18 },
+      insets: { ...insets, right: 10 },
     });
-    const safeWidth = 360 - 18 - 18;
-    expect(layout.controlDiameter * 2 + layout.controlGap * 3).toBeCloseTo(
-      safeWidth,
+    expect(m.hudWidth).toBe(m.liveWidth);
+    expect(m.left + m.rulerSpace + m.right).toBe(width);
+    expect(m.stickyBottomInset).toBeGreaterThan(m.bottom + 108 + 60);
+    expect(m.hudListMaxHeight + 142 + m.bottom + m.top).toBeLessThanOrEqual(
+      740,
     );
-  });
-
-  test("uses the full safe landscape width for the drill-off live pill", () => {
-    const layout = getFieldOverlayMetrics({
-      width: 844,
-      height: 390,
-      landscape: true,
-      insets,
-      controlPairVisible: false,
-    });
-    expect(layout.hudWidth).toBe(
-      844 - insets.left - insets.right - layout.outerPadding * 2,
-    );
-  });
-});
+  },
+);
