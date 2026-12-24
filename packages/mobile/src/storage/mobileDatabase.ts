@@ -6,7 +6,7 @@ export const MOBILE_DB_NAME = "eight2five-mobile.db";
 export const MOBILE_DATABASE_NAME = MOBILE_DB_NAME;
 
 /** Current app-side schema version. */
-export const MOBILE_SCHEMA_VERSION = 11;
+export const MOBILE_SCHEMA_VERSION = 12;
 
 export const DRILLS_TABLE = "drills";
 export const DRILL_SETS_TABLE = "drill_sets";
@@ -52,6 +52,17 @@ export async function prepareMobileDatabase(db: SQLiteDatabase): Promise<void> {
   if (migratedVersion === 10) {
     await migrateMobileDatabaseV10ToV11(db);
     migratedVersion = 11;
+  }
+  if (migratedVersion === 11) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        ALTER TABLE ${APP_SETTINGS_TABLE}
+          ADD COLUMN show_direction_grid INTEGER NOT NULL DEFAULT 0
+          CHECK (show_direction_grid IN (0, 1));
+        PRAGMA user_version = 12;
+      `);
+    });
+    migratedVersion = 12;
   }
   if (migratedVersion !== MOBILE_SCHEMA_VERSION) {
     await rebuildMobileDatabase(db);
@@ -242,6 +253,7 @@ async function createCurrentSchema(db: SQLiteDatabase): Promise<void> {
           next_transition_set_count <= 5 AND
           next_transition_set_count = CAST(next_transition_set_count AS INTEGER)
         ),
+      show_direction_grid INTEGER NOT NULL DEFAULT 0 CHECK (show_direction_grid IN (0, 1)),
       distance_green_threshold_steps REAL NOT NULL DEFAULT 0.5
         CHECK (
           distance_green_threshold_steps >= 0 AND

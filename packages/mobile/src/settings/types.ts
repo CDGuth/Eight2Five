@@ -31,6 +31,7 @@ export interface AppSettings {
   readonly transitionMetricMode: TransitionMetricMode;
   readonly countDisplayMode: CountDisplayMode;
   readonly coordinateRoundingSteps: CoordinateRoundingSteps;
+  readonly showDirectionGrid: boolean;
   readonly guidanceEnabled: boolean;
   readonly developerModeEnabled: boolean;
   readonly showCachedAnchorGeometry: boolean;
@@ -70,6 +71,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = Object.freeze({
   transitionMetricMode: "step-size",
   countDisplayMode: "counts",
   coordinateRoundingSteps: 0.25,
+  showDirectionGrid: false,
   guidanceEnabled: true,
   developerModeEnabled: false,
   showCachedAnchorGeometry: false,
@@ -108,6 +110,7 @@ export const APP_PREFERENCE_KEYS = Object.freeze([
   "transitionMetricMode",
   "countDisplayMode",
   "coordinateRoundingSteps",
+  "showDirectionGrid",
   "guidanceEnabled",
   "developerModeEnabled",
   "showCachedAnchorGeometry",
@@ -190,6 +193,10 @@ export function normalizeAppSettings(value?: unknown): AppSettings {
     )
       ? candidate.coordinateRoundingSteps
       : DEFAULT_APP_SETTINGS.coordinateRoundingSteps,
+    showDirectionGrid: booleanOrDefault(
+      candidate.showDirectionGrid,
+      DEFAULT_APP_SETTINGS.showDirectionGrid,
+    ),
     guidanceEnabled: booleanOrDefault(
       candidate.guidanceEnabled,
       DEFAULT_APP_SETTINGS.guidanceEnabled,

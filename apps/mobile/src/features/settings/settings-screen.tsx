@@ -5,6 +5,7 @@ import {
   BookOpenText,
   Code2,
   Eye,
+  Grid2x2,
   Hash,
   ListChecks,
   Map,
@@ -406,7 +407,7 @@ export function SettingsScreen() {
         <SettingsSwitchRow
           icon={Navigation}
           title="Field guidance"
-          description="Draw a dashed line from your current position to the selected set."
+          description="Draw a line from your current position to the selected set."
           value={settings.guidanceEnabled}
           onChange={(guidanceEnabled) => void update({ guidanceEnabled })}
           disabled={disabled}
@@ -414,6 +415,17 @@ export function SettingsScreen() {
         />
       </SettingsSection>
 
+      <SettingsSection title="Advanced">
+        <SettingsSwitchRow
+          icon={Grid2x2}
+          title="Direction grid"
+          description="Show a faint marching grid beneath the field arrow."
+          value={settings.showDirectionGrid}
+          onChange={(showDirectionGrid) => void update({ showDirectionGrid })}
+          disabled={disabled}
+          testID="show-direction-grid-setting"
+        />
+      </SettingsSection>
       <SettingsSection title="Application">
         <SettingsNavigationRow
           icon={Code2}

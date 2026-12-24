@@ -73,7 +73,8 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
            mock_live_position_enabled = ?,
            mock_live_position_x_steps = ?,
            mock_live_position_y_steps = ?,
-           comfortable_anchor_range_meters = ?
+           comfortable_anchor_range_meters = ?,
+           show_direction_grid = ?
        WHERE singleton_id = ?`,
       [
         DEFAULT_APP_SETTINGS.appearanceMode,
@@ -108,6 +109,7 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
         DEFAULT_APP_SETTINGS.mockLivePositionXSteps,
         DEFAULT_APP_SETTINGS.mockLivePositionYSteps,
         DEFAULT_APP_SETTINGS.comfortableAnchorRangeMeters,
+        boolToSql(DEFAULT_APP_SETTINGS.showDirectionGrid),
         1,
       ],
     );
@@ -150,7 +152,8 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
          mock_live_position_y_steps,
          comfortable_anchor_range_meters,
          active_drill_id,
-         selected_drill_page_id
+         selected_drill_page_id,
+         show_direction_grid
        FROM ${APP_SETTINGS_TABLE}
        WHERE singleton_id = ?`,
       [1],
@@ -195,8 +198,9 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
          mock_live_position_y_steps,
          comfortable_anchor_range_meters,
          active_drill_id,
-         selected_drill_page_id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         selected_drill_page_id,
+         show_direction_grid
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(singleton_id) DO UPDATE SET
          appearance_mode = excluded.appearance_mode,
          drill_features_enabled = excluded.drill_features_enabled,
@@ -231,7 +235,8 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
          mock_live_position_y_steps = excluded.mock_live_position_y_steps,
          comfortable_anchor_range_meters = excluded.comfortable_anchor_range_meters,
          active_drill_id = excluded.active_drill_id,
-         selected_drill_page_id = excluded.selected_drill_page_id`,
+         selected_drill_page_id = excluded.selected_drill_page_id,
+         show_direction_grid = excluded.show_direction_grid`,
       [
         1,
         normalized.appearanceMode,
@@ -268,6 +273,7 @@ export class SqliteSettingsRepository implements AppSettingsRepository {
         normalized.comfortableAnchorRangeMeters,
         normalized.activeDrillId,
         normalized.selectedDrillSetId,
+        boolToSql(normalized.showDirectionGrid),
       ],
     );
   }
@@ -288,6 +294,7 @@ function fromRow(row: AppSettingsRow): AppSettings {
     transitionMetricMode: row.transition_metric_mode,
     countDisplayMode: row.count_display_mode,
     coordinateRoundingSteps: row.coordinate_rounding_steps,
+    showDirectionGrid: sqliteBoolean(row.show_direction_grid),
     guidanceEnabled: sqliteBoolean(row.guidance_enabled),
     developerModeEnabled: sqliteBoolean(row.developer_mode_enabled),
     showCachedAnchorGeometry: sqliteBoolean(row.show_cached_anchor_geometry),
@@ -329,6 +336,7 @@ function isCanonicalRow(row: AppSettingsRow, settings: AppSettings): boolean {
     row.transition_metric_mode === settings.transitionMetricMode &&
     row.count_display_mode === settings.countDisplayMode &&
     row.coordinate_rounding_steps === settings.coordinateRoundingSteps &&
+    row.show_direction_grid === boolToSql(settings.showDirectionGrid) &&
     row.guidance_enabled === boolToSql(settings.guidanceEnabled) &&
     row.developer_mode_enabled === boolToSql(settings.developerModeEnabled) &&
     row.show_cached_anchor_geometry ===

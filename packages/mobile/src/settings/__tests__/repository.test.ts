@@ -182,6 +182,7 @@ describe("app settings", () => {
       transitionMetricMode: "crossing-counts",
       countDisplayMode: "measures",
       coordinateRoundingSteps: 0.5,
+      showDirectionGrid: true,
       guidanceEnabled: false,
       developerModeEnabled: true,
       showCachedAnchorGeometry: true,
@@ -435,6 +436,7 @@ class SettingsFakeDatabase {
             mock_live_position_x_steps: params[29],
             mock_live_position_y_steps: params[30],
             comfortable_anchor_range_meters: params[31],
+            show_direction_grid: params[32],
           };
         } else {
           this.row = {
@@ -472,6 +474,7 @@ class SettingsFakeDatabase {
             comfortable_anchor_range_meters: params[32],
             active_drill_id: params[33],
             selected_drill_page_id: params[34],
+            show_direction_grid: params[35],
           };
         }
         return { lastInsertRowId: 1, changes: 1 };
@@ -498,6 +501,7 @@ function settingsRow(overrides: Record<string, unknown> = {}) {
     perimeter_grid_yard_line_count: 2,
     show_auxiliary_field_marks: 1,
     show_five_yard_numbers: 0,
+    show_direction_grid: 0,
     show_sticky_yard_numbers: 1,
     show_performer_labels: 1,
     show_performer_names: 0,

@@ -15,7 +15,7 @@ describe("mobile app SQLite schema preparation", () => {
 
     const sql = executed.join("\n");
     expect(MOBILE_DB_NAME).toBe("eight2five-mobile.db");
-    expect(MOBILE_SCHEMA_VERSION).toBe(11);
+    expect(MOBILE_SCHEMA_VERSION).toBe(12);
     expect(sql).toContain("PRAGMA journal_mode = WAL");
     expect(sql).toContain("PRAGMA foreign_keys = OFF");
     expect(sql).toContain("DROP TABLE IF EXISTS app_settings");
@@ -103,7 +103,7 @@ describe("mobile app SQLite schema preparation", () => {
     expect(sql).toContain("PRAGMA user_version = 10");
     expect(sql).toContain("PRAGMA user_version = 11");
     expect(sql).not.toContain("DROP TABLE");
-    expect(database.withTransactionAsync).toHaveBeenCalledTimes(2);
+    expect(database.withTransactionAsync).toHaveBeenCalledTimes(3);
   });
 
   test("migrates version 10 field-display settings in place", async () => {
@@ -117,9 +117,19 @@ describe("mobile app SQLite schema preparation", () => {
     expect(sql).toContain("ADD COLUMN show_sticky_yard_numbers");
     expect(sql).toContain("PRAGMA user_version = 11");
     expect(sql).not.toContain("DROP TABLE");
-    expect(database.withTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(database.withTransactionAsync).toHaveBeenCalledTimes(2);
   });
 
+  test("migrates version 11 with the direction grid off and preserves drills", async () => {
+    const executed: string[] = [];
+    await prepareMobileDatabase(fakeDatabase(11, executed));
+    const sql = executed.join("\n");
+    expect(sql).toContain(
+      "ADD COLUMN show_direction_grid INTEGER NOT NULL DEFAULT 0",
+    );
+    expect(sql).toContain("PRAGMA user_version = 12");
+    expect(sql).not.toContain("DROP TABLE");
+  });
   test("rebuilds pre-migration development layouts", async () => {
     const executed: string[] = [];
     const database = fakeDatabase(8, executed);
