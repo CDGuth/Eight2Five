@@ -14,6 +14,7 @@ import {
   fieldCenterForStationaryWorldPoint,
   fieldPanCenter,
   fieldScreenToWorld,
+  fieldWorldToScreen,
   setFieldCamera,
 } from "./field-camera-math";
 import {
@@ -35,6 +36,8 @@ interface UseFieldGesturesOptions {
   readonly cameraBounds: FieldCameraBounds;
   readonly gridBounds: FieldCameraBounds;
   readonly perspective?: FieldCameraPerspective;
+  readonly mockPosition?: SharedValue<FieldPoint | null>;
+  readonly onDragMockPosition?: (point: FieldPoint) => void;
   readonly onViewportChange?: (viewport: FieldViewport) => void;
   readonly testID?: string;
 }
@@ -49,10 +52,13 @@ export function useFieldGestures({
   canvasSize,
   cameraBounds,
   gridBounds,
+  mockPosition,
+  onDragMockPosition,
   perspective = "director",
   onViewportChange,
   testID = "field",
 }: UseFieldGesturesOptions) {
+  const draggingMock = useSharedValue(false);
   const panActive = useSharedValue(false);
   const pinchActive = useSharedValue(false);
   const panNeedsRebase = useSharedValue(true);
@@ -91,6 +97,25 @@ export function useFieldGestures({
     .minDistance(2)
     .onStart((event) => {
       setSharedValue(panActive, true);
+      if (mockPosition?.value && event.numberOfPointers === 1) {
+        const dot = fieldWorldToScreen(
+          mockPosition.value,
+          {
+            centerXMeters: camera.centerXMeters.value,
+            centerYMeters: camera.centerYMeters.value,
+            metersPerPixel: camera.metersPerPixel.value,
+          },
+          canvasSize.value,
+          perspective,
+        );
+        setSharedValue(
+          draggingMock,
+          Math.hypot(
+            event.x - event.translationX - dot.x,
+            event.y - event.translationY - dot.y,
+          ) < 24,
+        );
+      }
       setSharedValue(panNeedsRebase, false);
       setSharedValue(
         panBaseline,
@@ -108,6 +133,21 @@ export function useFieldGestures({
     .onUpdate((event) => {
       if (event.numberOfPointers !== 1 || pinchActive.value) {
         setSharedValue(panNeedsRebase, true);
+        return;
+      }
+      if (draggingMock.value && mockPosition && onDragMockPosition) {
+        const point = fieldScreenToWorld(
+          { x: event.x, y: event.y },
+          {
+            centerXMeters: camera.centerXMeters.value,
+            centerYMeters: camera.centerYMeters.value,
+            metersPerPixel: camera.metersPerPixel.value,
+          },
+          canvasSize.value,
+          perspective,
+        );
+        setSharedValue(mockPosition, point);
+        scheduleOnRN(onDragMockPosition, point);
         return;
       }
       if (panNeedsRebase.value) {
@@ -156,6 +196,7 @@ export function useFieldGestures({
       if (!pinchActive.value) scheduleCommit();
     })
     .onFinalize(() => {
+      setSharedValue(draggingMock, false);
       setSharedValue(panActive, false);
       setSharedValue(panNeedsRebase, true);
     });
@@ -163,6 +204,7 @@ export function useFieldGestures({
   const pinch = Gesture.Pinch()
     .withTestId(`${testID}-pinch-gesture`)
     .onStart(() => {
+      setSharedValue(draggingMock, false);
       setSharedValue(pinchActive, true);
       setSharedValue(pinchInitialized, false);
       setSharedValue(panNeedsRebase, true);

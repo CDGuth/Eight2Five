@@ -356,7 +356,7 @@ function parseSubpaths(path: string): {
 }
 
 function subpathCount(path: string): number {
-  return path.length === 0 ? 0 : path.match(/M /g)?.length ?? 0;
+  return path.length === 0 ? 0 : (path.match(/M /g)?.length ?? 0);
 }
 
 function format(value: number): string {

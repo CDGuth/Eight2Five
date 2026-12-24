@@ -60,7 +60,7 @@ export function FieldScreen({
   const mockLivePositionEnabled =
     controller.settings.developerModeEnabled &&
     controller.settings.mockLivePositionEnabled;
-  const mockPosition = React.useMemo(
+  const configuredMock = React.useMemo(
     () =>
       mockLivePositionEnabled
         ? drillGridPointToFieldPoint(
@@ -77,6 +77,21 @@ export function FieldScreen({
       controller.settings.mockLivePositionYSteps,
       mockLivePositionEnabled,
     ],
+  );
+  const [dragged, setDragged] = React.useState<{
+    origin: FieldPoint;
+    point: FieldPoint;
+  }>();
+  if (dragged && dragged.origin !== configuredMock) setDragged(undefined);
+  const mockPosition =
+    dragged && dragged.origin === configuredMock
+      ? dragged.point
+      : configuredMock;
+  const dragMock = React.useCallback(
+    (point: FieldPoint) => {
+      if (configuredMock) setDragged({ origin: configuredMock, point });
+    },
+    [configuredMock],
   );
   const incoming = mockPosition
     ? {
@@ -111,7 +126,7 @@ export function FieldScreen({
   const fallbackLivePosition = useSharedValue<FieldPoint | null>(
     pansLiveState.position ?? null,
   );
-  const mockLivePosition = useSharedValue<FieldPoint | null>(mockPosition);
+  const mockLivePosition = useSharedValue<FieldPoint | null>(configuredMock);
   const livePositionValue = paused
     ? heldValue
     : mockLivePositionEnabled
@@ -134,8 +149,8 @@ export function FieldScreen({
     liveYMeters,
   ]);
   React.useEffect(() => {
-    setLivePositionValue(mockLivePosition, mockPosition);
-  }, [mockLivePosition, mockPosition]);
+    setLivePositionValue(mockLivePosition, configuredMock);
+  }, [mockLivePosition, configuredMock]);
   const activeDrillId = controller.settings.activeDrillId;
   React.useEffect(() => {
     dispatchHud({ type: "collapse-drill-pill" });
@@ -216,6 +231,9 @@ export function FieldScreen({
             palette={palette}
             fieldPreset={controller.fieldPreset}
             perspective={controller.settings.fieldPerspective}
+            onDragMockPosition={
+              mockLivePositionEnabled && !paused ? dragMock : undefined
+            }
             livePosition={livePositionValue}
             stickyBottomInset={metrics.stickyBottomInset}
             pulsePosition={

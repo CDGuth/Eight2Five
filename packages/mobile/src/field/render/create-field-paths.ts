@@ -30,8 +30,7 @@ export interface MarchingGridPathMetadata {
   readonly horizontalLineCount: number;
 }
 
-export interface PerimeterMarchingGridPathMetadata
-  extends MarchingGridPathMetadata {
+export interface PerimeterMarchingGridPathMetadata extends MarchingGridPathMetadata {
   readonly clippedByFieldBackground: true;
 }
 

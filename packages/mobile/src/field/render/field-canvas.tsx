@@ -51,6 +51,8 @@ export interface FieldCanvasProps {
   readonly onViewportChange?: (viewport: FieldViewport) => void;
   readonly palette?: FieldRenderPalette;
   readonly perspective?: FieldCameraPerspective;
+  /** Only developer-supplied positions are draggable. */
+  readonly onDragMockPosition?: (point: FieldPoint) => void;
   readonly livePosition?: SharedValue<FieldPoint | null>;
   readonly targetPosition?: FieldPoint;
   readonly drillScene?: DrillRenderScene;
@@ -78,6 +80,7 @@ export function FieldCanvas({
   onViewportChange,
   palette = DEFAULT_FIELD_RENDER_PALETTE,
   perspective = "director",
+  onDragMockPosition,
   livePosition: externalLivePosition,
   targetPosition,
   drillScene,
@@ -137,6 +140,8 @@ export function FieldCanvas({
     canvasSize,
     cameraBounds,
     gridBounds,
+    mockPosition: onDragMockPosition ? livePosition : undefined,
+    onDragMockPosition,
     perspective,
     onViewportChange,
     testID,
